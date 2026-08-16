@@ -1,0 +1,64 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace HyperVBackup.Services
+{
+    public interface IVmService
+    {
+        Task<List<string>> GetAllVirtualMachinesAsync(CancellationToken cancellationToken = default);
+        Task<bool> ExportVmAsync(string vmName, string destinationPath, Action<string>? logCallback = null, Action<string>? errorCallback = null, CancellationToken cancellationToken = default);
+    }
+
+    public class HyperVVmService : IVmService
+    {
+        public async Task<List<string>> GetAllVirtualMachinesAsync(CancellationToken cancellationToken = default)
+        {
+            // Run powershell to fetch VM names
+            string script = "Get-VM | Select-Object -ExpandProperty Name";
+            var result = await ProcessRunner.RunAsync(
+                "powershell.exe",
+                $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"{script}\"",
+                cancellationToken: cancellationToken
+            );
+
+            if (!result.Success && !string.IsNullOrWhiteSpace(result.StandardError))
+            {
+                throw new InvalidOperationException($"Error retrieving Hyper-V virtual machines: {result.StandardError}");
+            }
+
+            var lines = result.StandardOutput
+                .Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => s.Trim())
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .ToList();
+
+            return lines;
+        }
+
+        public async Task<bool> ExportVmAsync(
+            string vmName,
+            string destinationPath,
+            Action<string>? logCallback = null,
+            Action<string>? errorCallback = null,
+            CancellationToken cancellationToken = default)
+        {
+            // Escape single quotes for PowerShell
+            string safeVmName = vmName.Replace("'", "''");
+            string safePath = destinationPath.Replace("'", "''");
+
+            string script = $"Export-VM -Name '{safeVmName}' -Path '{safePath}' -ErrorAction Stop";
+            var result = await ProcessRunner.RunAsync(
+                "powershell.exe",
+                $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"{script}\"",
+                onOutputLine: logCallback,
+                onErrorLine: errorCallback,
+                cancellationToken: cancellationToken
+            );
+
+            return result.Success;
+        }
+    }
+}

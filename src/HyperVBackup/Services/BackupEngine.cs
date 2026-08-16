@@ -1,0 +1,209 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using HyperVBackup.Models;
+
+namespace HyperVBackup.Services
+{
+    public interface IBackupEngine
+    {
+        event Action<BackupProgressReport>? ProgressChanged;
+        Task RunBackupAsync(BackupConfig config, List<string>? selectedVms = null, CancellationToken cancellationToken = default);
+    }
+
+    public class BackupEngine : IBackupEngine
+    {
+        private readonly IVmService _vmService;
+        private readonly ICompressionService _compressionService;
+        private readonly ICloudUploadService _uploadService;
+        private readonly ILoggerService _logger;
+
+        public event Action<BackupProgressReport>? ProgressChanged;
+
+        public BackupEngine(
+            IVmService vmService,
+            ICompressionService compressionService,
+            ICloudUploadService uploadService,
+            ILoggerService logger)
+        {
+            _vmService = vmService;
+            _compressionService = compressionService;
+            _uploadService = uploadService;
+            _logger = logger;
+        }
+
+        public async Task RunBackupAsync(BackupConfig config, List<string>? selectedVms = null, CancellationToken cancellationToken = default)
+        {
+            string currentDate = DateTime.Now.ToString("yyyy-MM-dd_HHmm");
+            string backupDrive = string.IsNullOrWhiteSpace(config.BackupDrive) ? "F:" : config.BackupDrive.TrimEnd('\\', '/');
+            string backupRoot = Path.Combine(backupDrive + "\\", "backup");
+            string currentBackupTempRoot = Path.Combine(backupRoot, "temp", currentDate);
+            string currentBackupCompressedRoot = Path.Combine(backupRoot, "compressed");
+
+            string logDir = !string.IsNullOrWhiteSpace(config.LogDirectory) && Directory.Exists(config.LogDirectory)
+                ? config.LogDirectory
+                : backupRoot;
+
+            string logFile = Path.Combine(logDir, $"{currentDate}.log");
+
+            _logger.StartSession(logFile);
+
+            try
+            {
+                _logger.LogInfo("=========================================================");
+                _logger.LogInfo($"Starting backup process at: {DateTime.Now}");
+                _logger.LogInfo("=========================================================");
+
+                // Determine target VM list
+                List<string> targetVms = selectedVms != null && selectedVms.Count > 0 
+                    ? selectedVms 
+                    : (config.PredefinedVms != null && config.PredefinedVms.Count > 0 ? config.PredefinedVms : new List<string>());
+
+                if (targetVms.Count == 0 && config.BackupAllIfEmpty)
+                {
+                    _logger.LogInfo("VM list is empty. Retrieving all available VMs...");
+                    targetVms = await _vmService.GetAllVirtualMachinesAsync(cancellationToken);
+                }
+
+                if (targetVms.Count == 0)
+                {
+                    _logger.LogWarning("No virtual machines found or selected to backup.");
+                    return;
+                }
+
+                _logger.LogInfo($"Total VMs to process: {targetVms.Count} ({string.Join(", ", targetVms)})");
+
+                // Ensure local temp folder exists
+                if (!Directory.Exists(currentBackupTempRoot))
+                {
+                    Directory.CreateDirectory(currentBackupTempRoot);
+                }
+
+                // Prepare remote target path with current date
+                string rcloneRemote = config.RcloneRemote;
+                if (!rcloneRemote.EndsWith(currentDate, StringComparison.OrdinalIgnoreCase))
+                {
+                    rcloneRemote = $"{rcloneRemote.TrimEnd('\\', '/')}\\{currentDate}";
+                }
+
+                int completedCount = 0;
+
+                for (int i = 0; i < targetVms.Count; i++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    string vm = targetVms[i];
+                    _logger.LogInfo($"\n[{DateTime.Now:HH:mm:ss}] Processing VM: {vm}");
+
+                    ReportProgress(vm, $"Processing VM {i + 1} of {targetVms.Count}: {vm}", completedCount, targetVms.Count);
+
+                    string vmExportPath = Path.Combine(currentBackupTempRoot, vm);
+                    string outputFile = Path.Combine(currentBackupCompressedRoot, vm, $"{vm}-{currentDate}");
+
+                    // 1. Live Export
+                    _logger.LogInfo("-> Exporting VM (Online)...");
+                    bool exportSuccess = false;
+                    try
+                    {
+                        exportSuccess = await _vmService.ExportVmAsync(
+                            vm,
+                            vmExportPath,
+                            line => _logger.LogInfo($"[Export] {line}"),
+                            err => _logger.LogError($"[Export] {err}"),
+                            cancellationToken
+                        );
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning($"-> ERROR exporting VM {vm}. Skipping to next. Error: {ex.Message}");
+                        continue;
+                    }
+
+                    if (!exportSuccess)
+                    {
+                        _logger.LogWarning($"-> ERROR exporting VM {vm}. Skipping to next.");
+                        continue;
+                    }
+
+                    _logger.LogSuccess("-> Export completed successfully.");
+
+                    // 2. Compression via 7-Zip/PeaZip or fallback
+                    _logger.LogInfo("-> Compressing files...");
+                    bool compressionSuccess = await _compressionService.CompressAsync(
+                        vmExportPath,
+                        outputFile,
+                        config.SevenZipPath,
+                        line => _logger.LogInfo($"[7z] {line}"),
+                        err => _logger.LogWarning($"[7z] {err}"),
+                        cancellationToken
+                    );
+
+                    if (compressionSuccess)
+                    {
+                        _logger.LogSuccess($"-> Compression completed: {outputFile}");
+                    }
+                    else
+                    {
+                        _logger.LogWarning($"-> Compression returned warnings or non-zero exit for VM {vm}. Proceeding to upload...");
+                    }
+
+                    // 3. Upload to OneDrive via Rclone
+                    _logger.LogInfo("-> Starting upload to OneDrive via Rclone...");
+                    try
+                    {
+                        await _uploadService.UploadFilesAsync(
+                            outputFile,
+                            config.RclonePath,
+                            rcloneRemote,
+                            line => _logger.LogInfo(line),
+                            err => _logger.LogWarning(err),
+                            cancellationToken
+                        );
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError($"-> ERROR during cloud upload for VM {vm}: {ex.Message}");
+                    }
+
+                    // Clean up temp export directory if needed
+                    try
+                    {
+                        if (Directory.Exists(vmExportPath))
+                        {
+                            Directory.Delete(vmExportPath, recursive: true);
+                        }
+                    }
+                    catch
+                    {
+                        // Ignore cleanup errors
+                    }
+
+                    completedCount++;
+                    ReportProgress(vm, $"Completed VM {i + 1} of {targetVms.Count}: {vm}", completedCount, targetVms.Count);
+                }
+
+                _logger.LogInfo("\n=========================================================");
+                _logger.LogInfo($"Backup process finished at: {DateTime.Now}");
+                _logger.LogInfo("=========================================================");
+            }
+            finally
+            {
+                _logger.EndSession();
+            }
+        }
+
+        private void ReportProgress(string vmName, string step, int completed, int total)
+        {
+            ProgressChanged?.Invoke(new BackupProgressReport
+            {
+                CurrentVmName = vmName,
+                CurrentStepDescription = step,
+                CompletedVms = completed,
+                TotalVms = total
+            });
+        }
+    }
+}

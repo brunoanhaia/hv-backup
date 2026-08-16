@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    
+    <!-- Assembly Metadata -->
+    <AssemblyName>HyperVBackup</AssemblyName>
+    <RootNamespace>HyperVBackup</RootNamespace>
+    <Company>Orih Tech</Company>
+    <Product>Orih Tech - Hyper-V Backup Tool</Product>
+    <Description>Automated Hyper-V backup utility with live export, high compression, and cloud synchronization</Description>
+    <Version>1.0.0</Version>
+    <Authors>Orih Tech</Authors>
+    
+    <!-- Publish single file settings -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>false</SelfContained>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+  </PropertyGroup>
+
+</Project>
