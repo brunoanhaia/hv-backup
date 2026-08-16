@@ -15,6 +15,7 @@ This repository hosts a C# Windows Forms (.NET 10) desktop application for autom
 - **Entry Point & UI**:
   - [`Program.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Program.cs): Application bootstrapper.
   - [`UI/MainForm.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/UI/MainForm.cs): Graphical interface controlling VM selection, settings, live logs, and backup execution.
+  - [`app.manifest`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/app.manifest): UAC manifest requesting `requireAdministrator` on launch.
 - **Models**:
   - [`Models/BackupConfig.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Models/BackupConfig.cs): Configuration schema matching JSON persistence.
   - [`Models/BackupProgress.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Models/BackupProgress.cs): Progress notifications and log structures.
@@ -25,6 +26,7 @@ This repository hosts a C# Windows Forms (.NET 10) desktop application for autom
   - [`Services/RcloneUploadService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/RcloneUploadService.cs): Wraps `rclone move` for cloud transfer and local cleanup.
   - [`Services/ConfigService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/ConfigService.cs): Manages JSON settings persistence under `%ProgramData%\Orih Tech\HyperVBackup\config.json`.
   - [`Services/LoggerService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/LoggerService.cs): Handles concurrent file logging and UI event notifications.
+  - [`Services/PathValidationService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/PathValidationService.cs): Security path allowlist and backup drive validation.
   - [`Services/ToolDetectorService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/ToolDetectorService.cs): Secure automatic detection of `7z.exe` and `rclone.exe`.
   - [`Services/ProcessRunner.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/ProcessRunner.cs): Process execution helper supporting asynchronous stdout streaming and cancellation tokens.
 
@@ -39,10 +41,13 @@ This repository hosts a C# Windows Forms (.NET 10) desktop application for autom
 
 ---
 
-## Security Posture
+## Security Posture & Least Privilege
 
-- This application executes external processes (`powershell.exe`, `7z.exe`, `rclone.exe`) via `ProcessRunner`. See `.agents/rules/security.md` for mandatory security constraints.
-- Never introduce code that spawns elevated shells, modifies the registry, or adds external NuGet dependencies without explicit user approval.
+- **UAC Elevation on Launch**: The application embeds `app.manifest` specifying `requireAdministrator` because accessing Hyper-V WMI / `Export-VM` requires administrative privileges.
+- **Principle of Least Privilege**:
+  - Never execute unneeded operations as elevated. Subprocesses (`powershell.exe`, `7z.exe`, `rclone.exe`) run directly via `ProcessRunner` without spawning unconstrained secondary elevated shells (no `runas`).
+  - See [`.agents/rules/security.md`](file:///c:/workspace/hyperv-backup/.agents/rules/security.md) for mandatory security constraints.
+  - Never introduce code that modifies the registry, tampers with Windows services, or adds external NuGet dependencies without explicit user approval.
 
 ---
 
