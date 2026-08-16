@@ -1,0 +1,51 @@
+# Hyper-V Backup Agent Guidelines
+
+This repository hosts a C# Windows Forms (.NET 10) desktop application for automated Hyper-V virtual machine backups, compression, and cloud synchronization.
+
+## Primary Directives for Agents
+
+- **Active Codebase**: All development, refactoring, and bug fixes must be performed in the C# application located in [`src/HyperVBackup/`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/).
+- **Legacy Script (`hv-backup.ps1`)**: The PowerShell script in the root directory is strictly for **reference purposes**. Do **not** modify or run it as the primary solution.
+- **Language**: All code, comments, UI text, logs, and commit messages must be in **US English**.
+
+---
+
+## Architecture & File Map
+
+- **Entry Point & UI**:
+  - [`Program.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Program.cs): Application bootstrapper.
+  - [`UI/MainForm.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/UI/MainForm.cs): Graphical interface controlling VM selection, settings, live logs, and backup execution.
+- **Models**:
+  - [`Models/BackupConfig.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Models/BackupConfig.cs): Configuration schema matching JSON persistence.
+  - [`Models/BackupProgress.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Models/BackupProgress.cs): Progress notifications and log structures.
+- **Services**:
+  - [`Services/BackupEngine.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/BackupEngine.cs): Main orchestrator coordinating export, compression, upload, and cleanup.
+  - [`Services/HyperVVmService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/HyperVVmService.cs): Discovers Hyper-V VMs and executes live `Export-VM`.
+  - [`Services/CompressionService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/CompressionService.cs): Wraps 7-Zip/PeaZip LZMA2 multi-volume compression with fallback to `Compress-Archive`.
+  - [`Services/RcloneUploadService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/RcloneUploadService.cs): Wraps `rclone move` for cloud transfer and local cleanup.
+  - [`Services/ConfigService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/ConfigService.cs): Manages JSON settings persistence under `%ProgramData%\Orih Tech\HyperVBackup\config.json`.
+  - [`Services/LoggerService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/LoggerService.cs): Handles concurrent file logging and UI event notifications.
+  - [`Services/ToolDetectorService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/ToolDetectorService.cs): Secure automatic detection of `7z.exe` and `rclone.exe`.
+  - [`Services/ProcessRunner.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/ProcessRunner.cs): Process execution helper supporting asynchronous stdout streaming and cancellation tokens.
+
+---
+
+## Configuration & Storage Conventions
+
+- **Persistence Path**: `%ProgramData%\Orih Tech\HyperVBackup\config.json`
+- **Logs Directory**: `%ProgramData%\Orih Tech\HyperVBackup\logs\` (and `<BackupRoot>\<Date>.log`)
+- **Default Drive**: `F:` (fallback to available drive if not present)
+- **Empty VM List Behavior**: If no VMs are selected / list is empty, the application backs up **all** discovered Hyper-V virtual machines.
+
+---
+
+## Security Posture
+
+- This application executes external processes (`powershell.exe`, `7z.exe`, `rclone.exe`) via `ProcessRunner`. See `.agents/rules/security.md` for mandatory security constraints.
+- Never introduce code that spawns elevated shells, modifies the registry, or adds external NuGet dependencies without explicit user approval.
+
+---
+
+## Agent Skills & Rules
+
+Detailed development procedures, debugging workflows, and architectural references are available as on-demand skills in [`.agents/`](file:///c:/workspace/hyperv-backup/.agents/). Consult them when performing related tasks.
