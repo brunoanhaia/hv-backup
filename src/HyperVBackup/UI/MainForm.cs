@@ -19,6 +19,7 @@ namespace HyperVBackup.UI
         private readonly IVmService _vmService;
         private readonly IBackupEngine _backupEngine;
         private readonly ILoggerService _loggerService;
+        private readonly IPathValidationService _pathValidationService;
 
         private BackupConfig _config = new();
         private CancellationTokenSource? _backupCts;
@@ -32,10 +33,18 @@ namespace HyperVBackup.UI
             _detectorService = new ToolDetectorService();
             _vmService = new HyperVVmService();
             _loggerService = new LoggerService();
+            _pathValidationService = new PathValidationService();
 
             var compressionService = new CompressionService();
             var uploadService = new RcloneUploadService();
-            _backupEngine = new BackupEngine(_vmService, compressionService, uploadService, _loggerService);
+            _backupEngine = new BackupEngine(
+                _vmService,
+                compressionService,
+                uploadService,
+                _loggerService,
+                _configService,
+                _pathValidationService
+            );
 
             // Subscribe to events
             _loggerService.LogEntryAdded += OnLogEntryAdded;
@@ -228,13 +237,29 @@ namespace HyperVBackup.UI
         {
             using var dialog = new FolderBrowserDialog
             {
-                Description = "Select Local Backup Destination Folder or Drive",
+                Description = "Select Local Backup Destination Drive Root (e.g. F:)",
                 UseDescriptionForTitle = true
             };
 
             if (dialog.ShowDialog(this) == DialogResult.OK)
             {
-                txtBackupDrive.Text = dialog.SelectedPath;
+                string path = dialog.SelectedPath;
+                string root = Path.GetPathRoot(path) ?? path;
+                string candidateDrive = root.TrimEnd('\\', '/');
+
+                if (_pathValidationService.IsBackupDriveValid(candidateDrive))
+                {
+                    txtBackupDrive.Text = candidateDrive;
+                }
+                else
+                {
+                    txtBackupDrive.Text = candidateDrive;
+                    MessageBox.Show(
+                        $"The selected location '{path}' will be targeted as drive root '{candidateDrive}'. Ensure this is a valid drive letter (e.g. 'F:').",
+                        "Drive Notice",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+                }
             }
         }
 
@@ -249,6 +274,21 @@ namespace HyperVBackup.UI
 
             if (dialog.ShowDialog(this) == DialogResult.OK)
             {
+                string? reason = _pathValidationService.GetUnsafePathReason(dialog.FileName);
+                if (reason != null)
+                {
+                    var result = MessageBox.Show(
+                        $"Security Notice:\n\n{reason}\n\nSelected path:\n{dialog.FileName}\n\nDo you want to use this binary anyway?",
+                        "Security Warning",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning);
+
+                    if (result != DialogResult.Yes)
+                    {
+                        return;
+                    }
+                }
+
                 txtSevenZipPath.Text = dialog.FileName;
             }
         }
@@ -264,6 +304,21 @@ namespace HyperVBackup.UI
 
             if (dialog.ShowDialog(this) == DialogResult.OK)
             {
+                string? reason = _pathValidationService.GetUnsafePathReason(dialog.FileName);
+                if (reason != null)
+                {
+                    var result = MessageBox.Show(
+                        $"Security Notice:\n\n{reason}\n\nSelected path:\n{dialog.FileName}\n\nDo you want to use this binary anyway?",
+                        "Security Warning",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning);
+
+                    if (result != DialogResult.Yes)
+                    {
+                        return;
+                    }
+                }
+
                 txtRclonePath.Text = dialog.FileName;
             }
         }
@@ -276,7 +331,17 @@ namespace HyperVBackup.UI
             string backupDrive = txtBackupDrive.Text.Trim();
             if (string.IsNullOrWhiteSpace(backupDrive))
             {
-                MessageBox.Show("Please specify a valid Backup Drive or Folder.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("Please specify a valid Backup Drive (e.g. 'F:').", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            if (!_pathValidationService.IsBackupDriveValid(backupDrive))
+            {
+                MessageBox.Show(
+                    $"Invalid backup drive format: '{backupDrive}'.\nPlease provide a single-letter drive root such as 'F:' or 'D:'.",
+                    "Validation Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
                 return;
             }
 
@@ -354,17 +419,34 @@ namespace HyperVBackup.UI
             string? logFile = _loggerService.CurrentLogFilePath;
             if (string.IsNullOrEmpty(logFile) || !File.Exists(logFile))
             {
-                string backupDrive = txtBackupDrive.Text.Trim();
-                string backupRoot = Path.Combine(backupDrive + "\\", "backup");
-                if (Directory.Exists(backupRoot))
+                // Check default ProgramData logs directory first
+                if (Directory.Exists(_configService.LogsFolderPath))
                 {
-                    var latestLog = Directory.GetFiles(backupRoot, "*.log")
+                    var latestLog = Directory.GetFiles(_configService.LogsFolderPath, "*.log")
                         .OrderByDescending(f => File.GetLastWriteTime(f))
                         .FirstOrDefault();
 
                     if (!string.IsNullOrEmpty(latestLog))
                     {
                         logFile = latestLog;
+                    }
+                }
+
+                // Check backup root log directory if not found in ProgramData
+                if (string.IsNullOrEmpty(logFile) || !File.Exists(logFile))
+                {
+                    string backupDrive = txtBackupDrive.Text.Trim();
+                    string backupRoot = Path.Combine(backupDrive + Path.DirectorySeparatorChar, "backup");
+                    if (Directory.Exists(backupRoot))
+                    {
+                        var latestLog = Directory.GetFiles(backupRoot, "*.log")
+                            .OrderByDescending(f => File.GetLastWriteTime(f))
+                            .FirstOrDefault();
+
+                        if (!string.IsNullOrEmpty(latestLog))
+                        {
+                            logFile = latestLog;
+                        }
                     }
                 }
             }
@@ -386,7 +468,7 @@ namespace HyperVBackup.UI
         private void BtnOpenFolder_Click(object? sender, EventArgs e)
         {
             string backupDrive = txtBackupDrive.Text.Trim();
-            string backupRoot = Path.Combine(backupDrive + "\\", "backup");
+            string backupRoot = Path.Combine(backupDrive + Path.DirectorySeparatorChar, "backup");
 
             if (!Directory.Exists(backupRoot))
             {

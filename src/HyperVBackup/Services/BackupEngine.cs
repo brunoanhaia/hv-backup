@@ -20,6 +20,8 @@ namespace HyperVBackup.Services
         private readonly ICompressionService _compressionService;
         private readonly ICloudUploadService _uploadService;
         private readonly ILoggerService _logger;
+        private readonly IConfigService _configService;
+        private readonly IPathValidationService _pathValidationService;
 
         public event Action<BackupProgressReport>? ProgressChanged;
 
@@ -27,25 +29,35 @@ namespace HyperVBackup.Services
             IVmService vmService,
             ICompressionService compressionService,
             ICloudUploadService uploadService,
-            ILoggerService logger)
+            ILoggerService logger,
+            IConfigService configService,
+            IPathValidationService pathValidationService)
         {
             _vmService = vmService;
             _compressionService = compressionService;
             _uploadService = uploadService;
             _logger = logger;
+            _configService = configService;
+            _pathValidationService = pathValidationService;
         }
 
         public async Task RunBackupAsync(BackupConfig config, List<string>? selectedVms = null, CancellationToken cancellationToken = default)
         {
             string currentDate = DateTime.Now.ToString("yyyy-MM-dd_HHmm");
-            string backupDrive = string.IsNullOrWhiteSpace(config.BackupDrive) ? "F:" : config.BackupDrive.TrimEnd('\\', '/');
-            string backupRoot = Path.Combine(backupDrive + "\\", "backup");
+            string backupDrive = string.IsNullOrWhiteSpace(config.BackupDrive) ? "F:" : config.BackupDrive.Trim().TrimEnd('\\', '/');
+
+            if (!_pathValidationService.IsBackupDriveValid(backupDrive))
+            {
+                throw new ArgumentException($"Invalid backup drive format: '{config.BackupDrive}'. Expected single-letter drive root (e.g. 'F:').");
+            }
+
+            string backupRoot = Path.Combine(backupDrive + Path.DirectorySeparatorChar, "backup");
             string currentBackupTempRoot = Path.Combine(backupRoot, "temp", currentDate);
             string currentBackupCompressedRoot = Path.Combine(backupRoot, "compressed");
 
             string logDir = !string.IsNullOrWhiteSpace(config.LogDirectory) && Directory.Exists(config.LogDirectory)
                 ? config.LogDirectory
-                : backupRoot;
+                : _configService.LogsFolderPath;
 
             string logFile = Path.Combine(logDir, $"{currentDate}.log");
 
@@ -86,7 +98,7 @@ namespace HyperVBackup.Services
                 string rcloneRemote = config.RcloneRemote;
                 if (!rcloneRemote.EndsWith(currentDate, StringComparison.OrdinalIgnoreCase))
                 {
-                    rcloneRemote = $"{rcloneRemote.TrimEnd('\\', '/')}\\{currentDate}";
+                    rcloneRemote = $"{rcloneRemote.TrimEnd('\\', '/')}/{currentDate}";
                 }
 
                 int completedCount = 0;

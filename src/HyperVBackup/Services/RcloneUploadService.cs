@@ -57,10 +57,7 @@ namespace HyperVBackup.Services
 
             foreach (var file in matchingFiles)
             {
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    break;
-                }
+                cancellationToken.ThrowIfCancellationRequested();
 
                 logCallback?.Invoke($"-> File [{file}]");
 
