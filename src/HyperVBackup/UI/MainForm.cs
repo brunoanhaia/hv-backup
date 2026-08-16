@@ -16,6 +16,7 @@ namespace HyperVBackup.UI
     {
         private readonly IConfigService _configService;
         private readonly IToolDetectorService _detectorService;
+        private readonly IToolProvisioningService _provisioningService;
         private readonly IVmService _vmService;
         private readonly IBackupEngine _backupEngine;
         private readonly ILoggerService _loggerService;
@@ -33,6 +34,7 @@ namespace HyperVBackup.UI
 
             _configService = new ConfigService();
             _detectorService = new ToolDetectorService();
+            _provisioningService = new ToolProvisioningService();
             _vmService = new HyperVVmService();
             _loggerService = new LoggerService();
             _pathValidationService = new PathValidationService();
@@ -64,8 +66,8 @@ namespace HyperVBackup.UI
             btnBrowseSevenZip.Click += BtnBrowseSevenZip_Click;
             btnBrowseRclone.Click += BtnBrowseRclone_Click;
 
-            btnDetectSevenZip.Click += (s, e) => DetectSevenZip();
-            btnDetectRclone.Click += (s, e) => DetectRclone();
+            btnDetectSevenZip.Click += async (s, e) => await DetectOrProvisionSevenZipAsync();
+            btnDetectRclone.Click += async (s, e) => await DetectOrProvisionRcloneAsync();
 
             btnSaveConfig.Click += (s, e) => SaveCurrentConfig();
 
@@ -127,12 +129,20 @@ namespace HyperVBackup.UI
             // Auto-detect missing external binaries on launch only if they were not specified in config.json
             if (string.IsNullOrWhiteSpace(txtSevenZipPath.Text))
             {
-                DetectSevenZip(silent: true);
+                string? detected7z = _detectorService.DetectSevenZip();
+                if (!string.IsNullOrEmpty(detected7z))
+                {
+                    txtSevenZipPath.Text = detected7z;
+                }
             }
 
             if (string.IsNullOrWhiteSpace(txtRclonePath.Text))
             {
-                DetectRclone(silent: true);
+                string? detectedRclone = _detectorService.DetectRclone();
+                if (!string.IsNullOrEmpty(detectedRclone))
+                {
+                    txtRclonePath.Text = detectedRclone;
+                }
             }
         }
 
@@ -209,7 +219,7 @@ namespace HyperVBackup.UI
             }
         }
 
-        private void DetectSevenZip(bool silent = false)
+        private async Task DetectOrProvisionSevenZipAsync(bool silent = false)
         {
             string? found = _detectorService.DetectSevenZip();
             if (!string.IsNullOrEmpty(found))
@@ -217,16 +227,42 @@ namespace HyperVBackup.UI
                 txtSevenZipPath.Text = found;
                 if (!silent)
                 {
-                    MessageBox.Show($"Found 7-Zip/PeaZip at:\n{found}", "Detection Succeeded", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show($"Found 7-Zip at:\n{found}", "Detection Succeeded", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
+                return;
             }
-            else if (!silent)
+
+            if (!silent)
             {
-                MessageBox.Show("Could not automatically locate 7-Zip or PeaZip in default installation directories. Please browse for the binary manually.", "Binary Not Found", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                var prompt = MessageBox.Show(
+                    "7-Zip was not found in Program Files or ProgramData.\n\nWould you like to automatically download and verify 7-Zip from the official website (https://www.7-zip.org)?",
+                    "7-Zip Not Found",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question);
+
+                if (prompt == DialogResult.Yes)
+                {
+                    try
+                    {
+                        lblStatus.Text = "Status: Downloading and verifying 7-Zip...";
+                        _loggerService.LogInfo("[Setup] Starting 7-Zip download and integrity check...");
+                        string path = await _provisioningService.EnsureSevenZipAsync(line => _loggerService.LogInfo($"[Setup] {line}"));
+                        txtSevenZipPath.Text = path;
+                        SaveCurrentConfig(silent: true);
+                        MessageBox.Show($"7-Zip was successfully downloaded and verified at:\n{path}", "Setup Completed", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        lblStatus.Text = "Status: 7-Zip ready.";
+                    }
+                    catch (Exception ex)
+                    {
+                        _loggerService.LogError($"[Setup] Failed to download 7-Zip: {ex.Message}");
+                        MessageBox.Show($"Failed to download 7-Zip: {ex.Message}", "Download Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        lblStatus.Text = "Status: 7-Zip setup failed.";
+                    }
+                }
             }
         }
 
-        private void DetectRclone(bool silent = false)
+        private async Task DetectOrProvisionRcloneAsync(bool silent = false)
         {
             string? found = _detectorService.DetectRclone();
             if (!string.IsNullOrEmpty(found))
@@ -236,10 +272,36 @@ namespace HyperVBackup.UI
                 {
                     MessageBox.Show($"Found Rclone at:\n{found}", "Detection Succeeded", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
+                return;
             }
-            else if (!silent)
+
+            if (!silent)
             {
-                MessageBox.Show("Could not automatically locate rclone.exe in default folders. Please browse for rclone.exe manually.", "Binary Not Found", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                var prompt = MessageBox.Show(
+                    "Rclone was not found in Program Files or ProgramData.\n\nWould you like to automatically download and verify Rclone from the official site (https://downloads.rclone.org)?",
+                    "Rclone Not Found",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question);
+
+                if (prompt == DialogResult.Yes)
+                {
+                    try
+                    {
+                        lblStatus.Text = "Status: Downloading and verifying Rclone...";
+                        _loggerService.LogInfo("[Setup] Starting Rclone download and SHA-256 integrity check...");
+                        string path = await _provisioningService.EnsureRcloneAsync(line => _loggerService.LogInfo($"[Setup] {line}"));
+                        txtRclonePath.Text = path;
+                        SaveCurrentConfig(silent: true);
+                        MessageBox.Show($"Rclone was successfully downloaded and verified at:\n{path}", "Setup Completed", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        lblStatus.Text = "Status: Rclone ready.";
+                    }
+                    catch (Exception ex)
+                    {
+                        _loggerService.LogError($"[Setup] Failed to download Rclone: {ex.Message}");
+                        MessageBox.Show($"Failed to download Rclone: {ex.Message}", "Download Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        lblStatus.Text = "Status: Rclone setup failed.";
+                    }
+                }
             }
         }
 
@@ -341,16 +403,36 @@ namespace HyperVBackup.UI
                 return;
             }
 
-            // 2. Validate Rclone Path
+            // 2. Validate Rclone Path (or offer auto-download)
             string rclonePath = txtRclonePath.Text.Trim();
             if (string.IsNullOrWhiteSpace(rclonePath) || !File.Exists(rclonePath))
             {
-                MessageBox.Show(
-                    $"Rclone binary was not found at '{rclonePath}'.\nCloud upload cannot proceed without a valid rclone.exe.",
+                var prompt = MessageBox.Show(
+                    "Rclone executable was not found.\n\nWould you like to automatically download and verify Rclone from official release sources before starting the backup?",
                     "Rclone Missing",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
-                return;
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question);
+
+                if (prompt == DialogResult.Yes)
+                {
+                    try
+                    {
+                        lblStatus.Text = "Status: Downloading Rclone...";
+                        rclonePath = await _provisioningService.EnsureRcloneAsync(line => _loggerService.LogInfo($"[Setup] {line}"));
+                        txtRclonePath.Text = rclonePath;
+                        _config.RclonePath = rclonePath;
+                        SaveCurrentConfig(silent: true);
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show($"Failed to download Rclone: {ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        return;
+                    }
+                }
+                else
+                {
+                    return;
+                }
             }
 
             // 3. Validate Rclone Remote Name

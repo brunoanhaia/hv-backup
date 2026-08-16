@@ -27,22 +27,25 @@ These rules are **always active** across the entire repository. Every agent must
 
 ---
 
-## Path Validation
+## Tool Discovery, Validation & Provisioning
 
-- **Tool path allowlist**: Executable paths for `7z.exe` and `rclone.exe` should reside in known safe directories:
+- **Tool path allowlist**: Executable paths for `7z.exe` and `rclone.exe` are strictly restricted to:
+  - `%ProgramData%\Orih Tech\HyperVBackup\` (including `tools\`, `bin\`)
   - `C:\Program Files\` and `C:\Program Files (x86)\`
-  - `C:\utils\`, `C:\Tools\`, `C:\rclone\`
   - The user's explicitly configured path (set via the UI)
+- **Automated Provisioning & Cryptographic Integrity**:
+  - When tools are missing, they may only be downloaded from official release sources (`downloads.rclone.org` and `7-zip.org`) via HTTPS.
+  - **Mandatory SHA-256 Checksum Verification**: Downloaded packages must have their SHA-256 hash verified before extraction or execution.
 - **Reject unsafe locations**: Warn the user (do not silently accept) if a tool path resolves to `%TEMP%`, `%APPDATA%`, `Downloads`, `Desktop`, or a network share (UNC path `\\...`).
-- **Backup drive validation**: The `BackupDrive` config value must be a single-letter Windows drive root (e.g., `F:`). Validate with a regex pattern like `^[A-Za-z]:$` before use.
+- **Backup destination validation**: The `BackupDestination` config value must be a valid local drive root (e.g. `F:`) or an absolute directory path.
 
 ---
 
 ## File I/O Boundaries
 
 - **Write boundaries**: The application must only write files to:
-  - `%ProgramData%\Orih Tech\HyperVBackup\` (config, logs)
-  - The user-configured backup drive and its `backup\` subtree
+  - `%ProgramData%\Orih Tech\HyperVBackup\` (config, logs, tools, backups)
+  - The user-configured backup destination and its subtrees
 - **No writes outside boundaries**: Never add code that writes to `%USERPROFILE%`, `%APPDATA%`, `C:\Windows\`, or the application's own source directory at runtime.
 
 ---

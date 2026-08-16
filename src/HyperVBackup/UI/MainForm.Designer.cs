@@ -279,7 +279,7 @@ namespace HyperVBackup.UI
             txtRcloneRemote.Name = "txtRcloneRemote";
             txtRcloneRemote.Size = new Size(491, 27);
             txtRcloneRemote.TabIndex = 12;
-            txtRcloneRemote.Text = "onedrive-backup:Backups_HyperV";
+            txtRcloneRemote.Text = string.Empty;
             // 
             // lblRcloneRemote
             // 
@@ -400,7 +400,7 @@ namespace HyperVBackup.UI
             txtBackupDrive.Name = "txtBackupDrive";
             txtBackupDrive.Size = new Size(397, 27);
             txtBackupDrive.TabIndex = 1;
-            txtBackupDrive.Text = "F:";
+            txtBackupDrive.Text = "";
             // 
             // lblBackupDrive
             // 

@@ -11,14 +11,28 @@ namespace HyperVBackup.Services
 
     public class ToolDetectorService : IToolDetectorService
     {
+        private readonly string _programDataToolsDir;
+
+        public ToolDetectorService()
+        {
+            string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+            _programDataToolsDir = Path.Combine(programData, "Orih Tech", "HyperVBackup");
+        }
+
         public string? DetectSevenZip()
         {
+            string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+
             string[] candidatePaths = new[]
             {
-                @"C:\Program Files\PeaZip\res\bin\7z\7z.exe",
-                @"C:\Program Files\7-Zip\7z.exe",
-                @"C:\Program Files (x86)\7-Zip\7z.exe",
-                @"C:\Program Files (x86)\PeaZip\res\bin\7z\7z.exe"
+                Path.Combine(_programDataToolsDir, "tools", "7z", "7z.exe"),
+                Path.Combine(_programDataToolsDir, "bin", "7z", "7z.exe"),
+                Path.Combine(_programDataToolsDir, "7z.exe"),
+                Path.Combine(programFiles, "7-Zip", "7z.exe"),
+                Path.Combine(programFiles, "PeaZip", "res", "bin", "7z", "7z.exe"),
+                Path.Combine(programFilesX86, "7-Zip", "7z.exe"),
+                Path.Combine(programFilesX86, "PeaZip", "res", "bin", "7z", "7z.exe")
             };
 
             foreach (var path in candidatePaths)
@@ -29,17 +43,21 @@ namespace HyperVBackup.Services
                 }
             }
 
-            return FindInPath("7z.exe");
+            return null;
         }
 
         public string? DetectRclone()
         {
+            string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+
             string[] candidatePaths = new[]
             {
-                @"C:\utils\rclone.exe",
-                @"C:\rclone\rclone.exe",
-                @"C:\Program Files\rclone\rclone.exe",
-                @"C:\Tools\rclone.exe"
+                Path.Combine(_programDataToolsDir, "tools", "rclone", "rclone.exe"),
+                Path.Combine(_programDataToolsDir, "bin", "rclone", "rclone.exe"),
+                Path.Combine(_programDataToolsDir, "rclone.exe"),
+                Path.Combine(programFiles, "rclone", "rclone.exe"),
+                Path.Combine(programFilesX86, "rclone", "rclone.exe")
             };
 
             foreach (var path in candidatePaths)
@@ -47,34 +65,6 @@ namespace HyperVBackup.Services
                 if (File.Exists(path))
                 {
                     return path;
-                }
-            }
-
-            return FindInPath("rclone.exe");
-        }
-
-        private static string? FindInPath(string fileName)
-        {
-            string? pathEnv = Environment.GetEnvironmentVariable("PATH");
-            if (string.IsNullOrWhiteSpace(pathEnv))
-            {
-                return null;
-            }
-
-            var paths = pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
-            foreach (var dir in paths)
-            {
-                try
-                {
-                    string fullPath = Path.Combine(dir.Trim(), fileName);
-                    if (File.Exists(fullPath))
-                    {
-                        return fullPath;
-                    }
-                }
-                catch
-                {
-                    // Ignore path parsing errors
                 }
             }
 

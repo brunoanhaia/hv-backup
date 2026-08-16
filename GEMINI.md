@@ -27,7 +27,8 @@ This repository hosts a C# Windows Forms (.NET 10) desktop application for autom
   - [`Services/ConfigService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/ConfigService.cs): Manages JSON settings persistence under `%ProgramData%\Orih Tech\HyperVBackup\config.json`.
   - [`Services/LoggerService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/LoggerService.cs): Handles concurrent file logging and UI event notifications.
   - [`Services/PathValidationService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/PathValidationService.cs): Security path allowlist, backup destination, and drive validation.
-  - [`Services/ToolDetectorService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/ToolDetectorService.cs): Secure automatic detection of `7z.exe` and `rclone.exe`.
+  - [`Services/ToolDetectorService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/ToolDetectorService.cs): Detection restricted to `%ProgramData%\Orih Tech\HyperVBackup\` and `Program Files`.
+  - [`Services/ToolProvisioningService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/ToolProvisioningService.cs): Automated download of 7-Zip/Rclone from official sites with SHA-256 integrity verification.
   - [`Services/ProcessRunner.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/ProcessRunner.cs): Process execution helper supporting asynchronous stdout streaming and cancellation tokens.
 
 ---
@@ -36,6 +37,7 @@ This repository hosts a C# Windows Forms (.NET 10) desktop application for autom
 
 - **Persistence Path**: `%ProgramData%\Orih Tech\HyperVBackup\config.json`
 - **Default Backup Target**: `%ProgramData%\Orih Tech\HyperVBackup\backups\` (with internal subdirectories `temp/` and `compressed/`)
+- **Tools Location**: `%ProgramData%\Orih Tech\HyperVBackup\tools\`
 - **Logs Directory**: `%ProgramData%\Orih Tech\HyperVBackup\logs\` (and `<BackupRoot>\<Date>.log`)
 - **Empty VM List Behavior**: If no VMs are selected / list is empty, the application backs up **all** discovered Hyper-V virtual machines.
 - **Pre-flight Checks**: Before running export, the application validates executable existence/integrity (7-Zip, Rclone) and tests Rclone remote connectivity.

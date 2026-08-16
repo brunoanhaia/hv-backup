@@ -30,7 +30,7 @@ namespace HyperVBackup.Models
 
         public string SevenZipPath { get; set; } = string.Empty;
         public string RclonePath { get; set; } = string.Empty;
-        public string RcloneRemote { get; set; } = "onedrive-backup:Backups_HyperV";
+        public string RcloneRemote { get; set; } = string.Empty;
         public List<string> PredefinedVms { get; set; } = new List<string>();
         public bool BackupAllIfEmpty { get; set; } = true;
         public string LogDirectory { get; set; } = string.Empty;

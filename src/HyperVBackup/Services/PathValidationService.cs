@@ -19,14 +19,9 @@ namespace HyperVBackup.Services
 
         private static readonly string[] ApprovedDirectories = new[]
         {
-            @"C:\Program Files\",
-            @"C:\Program Files (x86)\",
-            @"C:\utils\",
-            @"C:\Tools\",
-            @"C:\rclone\",
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData)
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Orih Tech", "HyperVBackup")
         };
 
         public bool IsBackupDestinationValid(string path)
@@ -139,14 +134,14 @@ namespace HyperVBackup.Services
                 }
             }
 
-            // Check if it matches approved safe directories
+            // Check if it matches approved safe directories (Program Files, Program Files (x86), ProgramData\Orih Tech\HyperVBackup)
             bool inApprovedDir = ApprovedDirectories
                 .Where(d => !string.IsNullOrWhiteSpace(d))
                 .Any(approved => fullPath.StartsWith(approved.TrimEnd('\\') + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
 
             if (!inApprovedDir)
             {
-                return "The executable is located outside recommended administrative directories (e.g. Program Files, C:\\utils, C:\\Tools).";
+                return "The executable is located outside approved directories (Program Files, Program Files (x86), or %ProgramData%\\Orih Tech\\HyperVBackup).";
             }
 
             return null;
