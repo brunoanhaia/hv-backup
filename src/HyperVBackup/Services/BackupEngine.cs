@@ -44,14 +44,29 @@ namespace HyperVBackup.Services
         public async Task RunBackupAsync(BackupConfig config, List<string>? selectedVms = null, CancellationToken cancellationToken = default)
         {
             string currentDate = DateTime.Now.ToString("yyyy-MM-dd_HHmm");
-            string backupDrive = string.IsNullOrWhiteSpace(config.BackupDrive) ? "F:" : config.BackupDrive.Trim().TrimEnd('\\', '/');
+            
+            // Resolve backup root path
+            string destination = string.IsNullOrWhiteSpace(config.BackupDestination)
+                ? _configService.DefaultBackupFolderPath
+                : config.BackupDestination.Trim();
 
-            if (!_pathValidationService.IsBackupDriveValid(backupDrive))
+            if (!_pathValidationService.IsBackupDestinationValid(destination))
             {
-                throw new ArgumentException($"Invalid backup drive format: '{config.BackupDrive}'. Expected single-letter drive root (e.g. 'F:').");
+                throw new ArgumentException($"Invalid backup destination path: '{destination}'. Please provide a valid drive root (e.g. 'F:') or absolute directory path.");
             }
 
-            string backupRoot = Path.Combine(backupDrive + Path.DirectorySeparatorChar, "backup");
+            // Normalize backupRoot
+            string backupRoot;
+            string drivePart = destination.TrimEnd('\\', '/');
+            if (drivePart.Length == 2 && drivePart[1] == ':')
+            {
+                backupRoot = Path.Combine(drivePart + Path.DirectorySeparatorChar, "backup");
+            }
+            else
+            {
+                backupRoot = destination;
+            }
+
             string currentBackupTempRoot = Path.Combine(backupRoot, "temp", currentDate);
             string currentBackupCompressedRoot = Path.Combine(backupRoot, "compressed");
 
@@ -66,10 +81,52 @@ namespace HyperVBackup.Services
             try
             {
                 _logger.LogInfo("=========================================================");
-                _logger.LogInfo($"Starting backup process at: {DateTime.Now}");
+                _logger.LogInfo($"Starting Hyper-V backup process at: {DateTime.Now}");
                 _logger.LogInfo("=========================================================");
+                _logger.LogInfo($"Backup Destination Root: {backupRoot}");
+                _logger.LogInfo($"Log File: {logFile}");
 
-                // Determine target VM list
+                // --- PRE-FLIGHT VALIDATIONS ---
+                _logger.LogInfo("Running pre-flight system and tool validations...");
+
+                // 1. Validate 7-Zip (if configured)
+                if (!string.IsNullOrWhiteSpace(config.SevenZipPath))
+                {
+                    var (sevenZipValid, sevenZipMsg) = await _compressionService.ValidateSevenZipAsync(config.SevenZipPath, cancellationToken);
+                    if (sevenZipValid)
+                    {
+                        _logger.LogSuccess($"[Pre-flight] 7-Zip binary verified at: {config.SevenZipPath}");
+                    }
+                    else
+                    {
+                        _logger.LogWarning($"[Pre-flight] 7-Zip verification warning: {sevenZipMsg}. Native Zip fallback will be used if compression fails.");
+                    }
+                }
+                else
+                {
+                    _logger.LogInfo("[Pre-flight] 7-Zip path is not set; will use native PowerShell Compress-Archive fallback.");
+                }
+
+                // 2. Validate Rclone binary
+                var (rcloneValid, rcloneMsg) = await _uploadService.ValidateRcloneAsync(config.RclonePath, cancellationToken);
+                if (!rcloneValid)
+                {
+                    _logger.LogError($"[Pre-flight] Rclone executable validation failed: {rcloneMsg}");
+                    throw new InvalidOperationException($"Rclone executable validation failed: {rcloneMsg}");
+                }
+                _logger.LogSuccess($"[Pre-flight] Rclone binary verified at: {config.RclonePath}");
+
+                // 3. Validate Rclone Remote connectivity
+                _logger.LogInfo($"[Pre-flight] Testing connectivity to Rclone remote '{config.RcloneRemote}'...");
+                var (remoteValid, remoteMsg) = await _uploadService.ValidateRemoteAsync(config.RclonePath, config.RcloneRemote, cancellationToken);
+                if (!remoteValid)
+                {
+                    _logger.LogError($"[Pre-flight] Rclone remote validation failed: {remoteMsg}");
+                    throw new InvalidOperationException($"Rclone remote '{config.RcloneRemote}' is unreachable or invalid: {remoteMsg}");
+                }
+                _logger.LogSuccess($"[Pre-flight] Rclone remote verified: {remoteMsg}");
+
+                // --- VM DISCOVERY & SELECTION ---
                 List<string> targetVms = selectedVms != null && selectedVms.Count > 0 
                     ? selectedVms 
                     : (config.PredefinedVms != null && config.PredefinedVms.Count > 0 ? config.PredefinedVms : new List<string>());

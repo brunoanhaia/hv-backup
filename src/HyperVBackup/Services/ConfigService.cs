@@ -10,6 +10,7 @@ namespace HyperVBackup.Services
         string ConfigFolderPath { get; }
         string ConfigFilePath { get; }
         string LogsFolderPath { get; }
+        string DefaultBackupFolderPath { get; }
         BackupConfig LoadConfig();
         void SaveConfig(BackupConfig config);
     }
@@ -24,6 +25,7 @@ namespace HyperVBackup.Services
         public string ConfigFolderPath { get; }
         public string ConfigFilePath { get; }
         public string LogsFolderPath { get; }
+        public string DefaultBackupFolderPath { get; }
 
         public ConfigService()
         {
@@ -31,6 +33,7 @@ namespace HyperVBackup.Services
             ConfigFolderPath = Path.Combine(programData, "Orih Tech", "HyperVBackup");
             ConfigFilePath = Path.Combine(ConfigFolderPath, "config.json");
             LogsFolderPath = Path.Combine(ConfigFolderPath, "logs");
+            DefaultBackupFolderPath = Path.Combine(ConfigFolderPath, "backups");
         }
 
         public BackupConfig LoadConfig()
@@ -43,6 +46,10 @@ namespace HyperVBackup.Services
                     var config = JsonSerializer.Deserialize<BackupConfig>(json, JsonOptions);
                     if (config != null)
                     {
+                        if (string.IsNullOrWhiteSpace(config.BackupDestination))
+                        {
+                            config.BackupDestination = DefaultBackupFolderPath;
+                        }
                         return config;
                     }
                 }
@@ -52,7 +59,10 @@ namespace HyperVBackup.Services
                 // Fallback to clean default config on read error or corrupted file
             }
 
-            var defaultConfig = new BackupConfig();
+            var defaultConfig = new BackupConfig
+            {
+                BackupDestination = DefaultBackupFolderPath
+            };
             return defaultConfig;
         }
 

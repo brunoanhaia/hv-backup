@@ -7,6 +7,7 @@ namespace HyperVBackup.Services
 {
     public interface IPathValidationService
     {
+        bool IsBackupDestinationValid(string path);
         bool IsBackupDriveValid(string drive);
         bool IsToolPathSafe(string path);
         string? GetUnsafePathReason(string path);
@@ -28,15 +29,54 @@ namespace HyperVBackup.Services
             Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData)
         };
 
-        public bool IsBackupDriveValid(string drive)
+        public bool IsBackupDestinationValid(string path)
         {
-            if (string.IsNullOrWhiteSpace(drive))
+            if (string.IsNullOrWhiteSpace(path))
             {
                 return false;
             }
 
-            string trimmed = drive.Trim().TrimEnd('\\', '/');
-            return DriveRegex.IsMatch(trimmed);
+            string trimmed = path.Trim();
+
+            // Drive root check (e.g. F: or F:\)
+            string drivePart = trimmed.TrimEnd('\\', '/');
+            if (DriveRegex.IsMatch(drivePart))
+            {
+                return true;
+            }
+
+            // Absolute path check
+            try
+            {
+                if (trimmed.StartsWith(@"\\", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Network shares are discouraged
+                    return false;
+                }
+
+                if (!Path.IsPathRooted(trimmed))
+                {
+                    return false;
+                }
+
+                // Check for invalid path chars
+                char[] invalidChars = Path.GetInvalidPathChars();
+                if (trimmed.IndexOfAny(invalidChars) >= 0)
+                {
+                    return false;
+                }
+
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public bool IsBackupDriveValid(string drive)
+        {
+            return IsBackupDestinationValid(drive);
         }
 
         public bool IsToolPathSafe(string path)

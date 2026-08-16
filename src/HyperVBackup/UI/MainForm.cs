@@ -20,6 +20,8 @@ namespace HyperVBackup.UI
         private readonly IBackupEngine _backupEngine;
         private readonly ILoggerService _loggerService;
         private readonly IPathValidationService _pathValidationService;
+        private readonly ICompressionService _compressionService;
+        private readonly ICloudUploadService _uploadService;
 
         private BackupConfig _config = new();
         private CancellationTokenSource? _backupCts;
@@ -34,13 +36,13 @@ namespace HyperVBackup.UI
             _vmService = new HyperVVmService();
             _loggerService = new LoggerService();
             _pathValidationService = new PathValidationService();
+            _compressionService = new CompressionService();
+            _uploadService = new RcloneUploadService();
 
-            var compressionService = new CompressionService();
-            var uploadService = new RcloneUploadService();
             _backupEngine = new BackupEngine(
                 _vmService,
-                compressionService,
-                uploadService,
+                _compressionService,
+                _uploadService,
                 _loggerService,
                 _configService,
                 _pathValidationService
@@ -109,7 +111,10 @@ namespace HyperVBackup.UI
         {
             _config = _configService.LoadConfig();
 
-            txtBackupDrive.Text = _config.BackupDrive;
+            txtBackupDrive.Text = !string.IsNullOrWhiteSpace(_config.BackupDestination)
+                ? _config.BackupDestination
+                : _configService.DefaultBackupFolderPath;
+
             txtSevenZipPath.Text = _config.SevenZipPath;
             txtRclonePath.Text = _config.RclonePath;
             txtRcloneRemote.Text = _config.RcloneRemote;
@@ -131,7 +136,7 @@ namespace HyperVBackup.UI
         {
             try
             {
-                _config.BackupDrive = txtBackupDrive.Text.Trim();
+                _config.BackupDestination = txtBackupDrive.Text.Trim();
                 _config.SevenZipPath = txtSevenZipPath.Text.Trim();
                 _config.RclonePath = txtRclonePath.Text.Trim();
                 _config.RcloneRemote = txtRcloneRemote.Text.Trim();
@@ -237,29 +242,15 @@ namespace HyperVBackup.UI
         {
             using var dialog = new FolderBrowserDialog
             {
-                Description = "Select Local Backup Destination Drive Root (e.g. F:)",
-                UseDescriptionForTitle = true
+                Description = "Select Local Backup Destination Folder or Drive (Default: %ProgramData%\\Orih Tech\\HyperVBackup\\backups)",
+                UseDescriptionForTitle = true,
+                SelectedPath = Directory.Exists(txtBackupDrive.Text.Trim()) ? txtBackupDrive.Text.Trim() : _configService.DefaultBackupFolderPath
             };
 
             if (dialog.ShowDialog(this) == DialogResult.OK)
             {
                 string path = dialog.SelectedPath;
-                string root = Path.GetPathRoot(path) ?? path;
-                string candidateDrive = root.TrimEnd('\\', '/');
-
-                if (_pathValidationService.IsBackupDriveValid(candidateDrive))
-                {
-                    txtBackupDrive.Text = candidateDrive;
-                }
-                else
-                {
-                    txtBackupDrive.Text = candidateDrive;
-                    MessageBox.Show(
-                        $"The selected location '{path}' will be targeted as drive root '{candidateDrive}'. Ensure this is a valid drive letter (e.g. 'F:').",
-                        "Drive Notice",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Information);
-                }
+                txtBackupDrive.Text = path;
             }
         }
 
@@ -327,37 +318,46 @@ namespace HyperVBackup.UI
         {
             if (_isBusy) return;
 
-            // Validate configuration
-            string backupDrive = txtBackupDrive.Text.Trim();
-            if (string.IsNullOrWhiteSpace(backupDrive))
+            // 1. Validate destination path
+            string backupDestination = txtBackupDrive.Text.Trim();
+            if (string.IsNullOrWhiteSpace(backupDestination))
             {
-                MessageBox.Show("Please specify a valid Backup Drive (e.g. 'F:').", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
+                backupDestination = _configService.DefaultBackupFolderPath;
+                txtBackupDrive.Text = backupDestination;
             }
 
-            if (!_pathValidationService.IsBackupDriveValid(backupDrive))
+            if (!_pathValidationService.IsBackupDestinationValid(backupDestination))
             {
                 MessageBox.Show(
-                    $"Invalid backup drive format: '{backupDrive}'.\nPlease provide a single-letter drive root such as 'F:' or 'D:'.",
+                    $"Invalid backup destination path: '{backupDestination}'.\nPlease provide a valid folder path or drive root (e.g. 'F:' or '{_configService.DefaultBackupFolderPath}').",
                     "Validation Error",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
                 return;
             }
 
+            // 2. Validate Rclone Path
             string rclonePath = txtRclonePath.Text.Trim();
             if (string.IsNullOrWhiteSpace(rclonePath) || !File.Exists(rclonePath))
             {
-                var promptResult = MessageBox.Show(
-                    $"Rclone binary was not found at '{rclonePath}'. Cloud upload will fail.\nDo you want to proceed anyway?",
+                MessageBox.Show(
+                    $"Rclone binary was not found at '{rclonePath}'.\nCloud upload cannot proceed without a valid rclone.exe.",
                     "Rclone Missing",
-                    MessageBoxButtons.YesNo,
-                    MessageBoxIcon.Warning);
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                return;
+            }
 
-                if (promptResult != DialogResult.Yes)
-                {
-                    return;
-                }
+            // 3. Validate Rclone Remote Name
+            string rcloneRemote = txtRcloneRemote.Text.Trim();
+            if (string.IsNullOrWhiteSpace(rcloneRemote))
+            {
+                MessageBox.Show(
+                    "Please specify a valid Rclone remote destination (e.g. 'onedrive-backup:Backups_HyperV').",
+                    "Validation Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return;
             }
 
             // Collect selected VMs
@@ -373,6 +373,7 @@ namespace HyperVBackup.UI
             SetBusyState(true);
             _backupCts = new CancellationTokenSource();
             prgOverall.Value = 0;
+            lblStatus.Text = "Status: Performing pre-flight checks...";
 
             try
             {
@@ -388,7 +389,7 @@ namespace HyperVBackup.UI
             }
             catch (Exception ex)
             {
-                _loggerService.LogError($"Backup process failed with error: {ex.Message}");
+                _loggerService.LogError($"Backup process failed: {ex.Message}");
                 lblStatus.Text = $"Status: Error - {ex.Message}";
                 MessageBox.Show($"Backup process failed:\n{ex.Message}", "Backup Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
@@ -419,7 +420,7 @@ namespace HyperVBackup.UI
             string? logFile = _loggerService.CurrentLogFilePath;
             if (string.IsNullOrEmpty(logFile) || !File.Exists(logFile))
             {
-                // Check default ProgramData logs directory first
+                // Check ProgramData logs directory
                 if (Directory.Exists(_configService.LogsFolderPath))
                 {
                     var latestLog = Directory.GetFiles(_configService.LogsFolderPath, "*.log")
@@ -432,14 +433,13 @@ namespace HyperVBackup.UI
                     }
                 }
 
-                // Check backup root log directory if not found in ProgramData
+                // Check backup destination log directory if not found in ProgramData
                 if (string.IsNullOrEmpty(logFile) || !File.Exists(logFile))
                 {
-                    string backupDrive = txtBackupDrive.Text.Trim();
-                    string backupRoot = Path.Combine(backupDrive + Path.DirectorySeparatorChar, "backup");
-                    if (Directory.Exists(backupRoot))
+                    string backupDest = txtBackupDrive.Text.Trim();
+                    if (Directory.Exists(backupDest))
                     {
-                        var latestLog = Directory.GetFiles(backupRoot, "*.log")
+                        var latestLog = Directory.GetFiles(backupDest, "*.log", SearchOption.AllDirectories)
                             .OrderByDescending(f => File.GetLastWriteTime(f))
                             .FirstOrDefault();
 
@@ -467,25 +467,38 @@ namespace HyperVBackup.UI
 
         private void BtnOpenFolder_Click(object? sender, EventArgs e)
         {
-            string backupDrive = txtBackupDrive.Text.Trim();
-            string backupRoot = Path.Combine(backupDrive + Path.DirectorySeparatorChar, "backup");
-
-            if (!Directory.Exists(backupRoot))
+            string backupDest = txtBackupDrive.Text.Trim();
+            if (string.IsNullOrWhiteSpace(backupDest))
             {
-                if (Directory.Exists(backupDrive))
+                backupDest = _configService.DefaultBackupFolderPath;
+            }
+
+            string targetFolder = backupDest;
+            if (backupDest.Length == 2 && backupDest[1] == ':')
+            {
+                targetFolder = Path.Combine(backupDest + Path.DirectorySeparatorChar, "backup");
+            }
+
+            if (!Directory.Exists(targetFolder))
+            {
+                if (Directory.Exists(backupDest))
                 {
-                    backupRoot = backupDrive;
+                    targetFolder = backupDest;
+                }
+                else if (Directory.Exists(_configService.DefaultBackupFolderPath))
+                {
+                    targetFolder = _configService.DefaultBackupFolderPath;
                 }
                 else
                 {
-                    MessageBox.Show($"Backup path '{backupRoot}' does not exist yet.", "Folder Not Found", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show($"Backup destination folder '{targetFolder}' does not exist yet.", "Folder Not Found", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
             }
 
             Process.Start(new ProcessStartInfo
             {
-                FileName = backupRoot,
+                FileName = targetFolder,
                 UseShellExecute = true
             });
         }

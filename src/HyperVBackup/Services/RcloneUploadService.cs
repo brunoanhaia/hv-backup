@@ -9,6 +9,9 @@ namespace HyperVBackup.Services
 {
     public interface ICloudUploadService
     {
+        Task<(bool Success, string Message)> ValidateRcloneAsync(string rclonePath, CancellationToken cancellationToken = default);
+        Task<(bool Success, string Message)> ValidateRemoteAsync(string rclonePath, string rcloneRemote, CancellationToken cancellationToken = default);
+
         Task<bool> UploadFilesAsync(
             string searchPatternBase,
             string rclonePath,
@@ -20,6 +23,111 @@ namespace HyperVBackup.Services
 
     public class RcloneUploadService : ICloudUploadService
     {
+        public async Task<(bool Success, string Message)> ValidateRcloneAsync(string rclonePath, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(rclonePath))
+            {
+                return (false, "Rclone path is not specified.");
+            }
+
+            if (!File.Exists(rclonePath))
+            {
+                return (false, $"Rclone executable was not found at '{rclonePath}'.");
+            }
+
+            try
+            {
+                var result = await ProcessRunner.RunAsync(
+                    rclonePath,
+                    "version",
+                    cancellationToken: cancellationToken
+                );
+
+                if (result.Success && result.StandardOutput.Contains("rclone", StringComparison.OrdinalIgnoreCase))
+                {
+                    return (true, "Rclone binary verified successfully.");
+                }
+
+                return (false, $"Rclone verification failed (Exit code: {result.ExitCode}): {result.StandardError}");
+            }
+            catch (Exception ex)
+            {
+                return (false, $"Failed to execute Rclone version command: {ex.Message}");
+            }
+        }
+
+        public async Task<(bool Success, string Message)> ValidateRemoteAsync(string rclonePath, string rcloneRemote, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(rcloneRemote))
+            {
+                return (false, "Rclone remote target is empty.");
+            }
+
+            var rcloneValidation = await ValidateRcloneAsync(rclonePath, cancellationToken);
+            if (!rcloneValidation.Success)
+            {
+                return rcloneValidation;
+            }
+
+            try
+            {
+                // Extract remote name before colon
+                int colonIndex = rcloneRemote.IndexOf(':');
+                if (colonIndex <= 0)
+                {
+                    return (false, $"Invalid Rclone remote format: '{rcloneRemote}'. Expected 'remoteName:path'.");
+                }
+
+                string remoteName = rcloneRemote.Substring(0, colonIndex + 1); // e.g. "onedrive-backup:"
+
+                // 1. Verify remote exists in configured remotes
+                var listResult = await ProcessRunner.RunAsync(
+                    rclonePath,
+                    "listremotes",
+                    cancellationToken: cancellationToken
+                );
+
+                if (!listResult.Success)
+                {
+                    return (false, $"Failed to query Rclone remotes: {listResult.StandardError}");
+                }
+
+                var remotes = listResult.StandardOutput
+                    .Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(r => r.Trim())
+                    .ToList();
+
+                if (!remotes.Any(r => r.Equals(remoteName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return (false, $"Remote '{remoteName}' is not defined in Rclone configuration. Available remotes: {string.Join(", ", remotes)}");
+                }
+
+                // 2. Test connectivity to the remote (using lsd or mkdir on target path with a short timeout)
+                string safeRemote = rcloneRemote.TrimEnd('/', '\\');
+                var accessResult = await ProcessRunner.RunAsync(
+                    rclonePath,
+                    $"mkdir \"{safeRemote}\" --timeout 15s",
+                    cancellationToken: cancellationToken
+                );
+
+                if (accessResult.Success)
+                {
+                    return (true, $"Rclone remote '{rcloneRemote}' connected and verified successfully.");
+                }
+
+                // If mkdir returned an error, capture detailed error
+                string errorMsg = !string.IsNullOrWhiteSpace(accessResult.StandardError)
+                    ? accessResult.StandardError
+                    : accessResult.StandardOutput;
+
+                return (false, $"Cannot access Rclone remote '{rcloneRemote}': {errorMsg}");
+            }
+            catch (Exception ex)
+            {
+                return (false, $"Error validating Rclone remote '{rcloneRemote}': {ex.Message}");
+            }
+        }
+
         public async Task<bool> UploadFilesAsync(
             string searchPatternBase,
             string rclonePath,

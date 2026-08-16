@@ -7,6 +7,8 @@ namespace HyperVBackup.Services
 {
     public interface ICompressionService
     {
+        Task<(bool Success, string Message)> ValidateSevenZipAsync(string sevenZipPath, CancellationToken cancellationToken = default);
+
         Task<bool> CompressAsync(
             string sourcePath,
             string outputArchiveBaseName,
@@ -18,6 +20,41 @@ namespace HyperVBackup.Services
 
     public class CompressionService : ICompressionService
     {
+        public async Task<(bool Success, string Message)> ValidateSevenZipAsync(string sevenZipPath, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(sevenZipPath))
+            {
+                return (false, "7-Zip path is not specified.");
+            }
+
+            if (!File.Exists(sevenZipPath))
+            {
+                return (false, $"7-Zip executable was not found at '{sevenZipPath}'.");
+            }
+
+            try
+            {
+                // Run '7z.exe' with 'i' to verify format support and responsiveness
+                var result = await ProcessRunner.RunAsync(
+                    sevenZipPath,
+                    "i",
+                    cancellationToken: cancellationToken
+                );
+
+                string combined = (result.StandardOutput + " " + result.StandardError).ToLowerInvariant();
+                if (result.ExitCode == 0 || combined.Contains("7-zip") || combined.Contains("peazip") || combined.Contains("p7zip"))
+                {
+                    return (true, "7-Zip executable verified successfully.");
+                }
+
+                return (false, $"7-Zip returned unexpected output (Exit code: {result.ExitCode}): {result.StandardError}");
+            }
+            catch (Exception ex)
+            {
+                return (false, $"Failed to execute 7-Zip test command: {ex.Message}");
+            }
+        }
+
         public async Task<bool> CompressAsync(
             string sourcePath,
             string outputArchiveBaseName,

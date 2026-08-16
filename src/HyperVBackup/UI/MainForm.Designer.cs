@@ -410,7 +410,7 @@ namespace HyperVBackup.UI
             lblBackupDrive.Name = "lblBackupDrive";
             lblBackupDrive.Size = new Size(99, 20);
             lblBackupDrive.TabIndex = 0;
-            lblBackupDrive.Text = "Backup Drive:";
+            lblBackupDrive.Text = "Backup Target:";
             // 
             // grpExecution
             // 

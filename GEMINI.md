@@ -20,13 +20,13 @@ This repository hosts a C# Windows Forms (.NET 10) desktop application for autom
   - [`Models/BackupConfig.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Models/BackupConfig.cs): Configuration schema matching JSON persistence.
   - [`Models/BackupProgress.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Models/BackupProgress.cs): Progress notifications and log structures.
 - **Services**:
-  - [`Services/BackupEngine.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/BackupEngine.cs): Main orchestrator coordinating export, compression, upload, and cleanup.
+  - [`Services/BackupEngine.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/BackupEngine.cs): Main orchestrator coordinating pre-flight validation, export, compression, upload, and cleanup.
   - [`Services/HyperVVmService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/HyperVVmService.cs): Discovers Hyper-V VMs and executes live `Export-VM`.
-  - [`Services/CompressionService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/CompressionService.cs): Wraps 7-Zip/PeaZip LZMA2 multi-volume compression with fallback to `Compress-Archive`.
-  - [`Services/RcloneUploadService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/RcloneUploadService.cs): Wraps `rclone move` for cloud transfer and local cleanup.
+  - [`Services/CompressionService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/CompressionService.cs): Wraps 7-Zip/PeaZip LZMA2 multi-volume compression with fallback to `Compress-Archive` and pre-flight validation.
+  - [`Services/RcloneUploadService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/RcloneUploadService.cs): Wraps `rclone move` for cloud transfer, remote connectivity pre-flight checks, and local cleanup.
   - [`Services/ConfigService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/ConfigService.cs): Manages JSON settings persistence under `%ProgramData%\Orih Tech\HyperVBackup\config.json`.
   - [`Services/LoggerService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/LoggerService.cs): Handles concurrent file logging and UI event notifications.
-  - [`Services/PathValidationService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/PathValidationService.cs): Security path allowlist and backup drive validation.
+  - [`Services/PathValidationService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/PathValidationService.cs): Security path allowlist, backup destination, and drive validation.
   - [`Services/ToolDetectorService.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/ToolDetectorService.cs): Secure automatic detection of `7z.exe` and `rclone.exe`.
   - [`Services/ProcessRunner.cs`](file:///c:/workspace/hyperv-backup/src/HyperVBackup/Services/ProcessRunner.cs): Process execution helper supporting asynchronous stdout streaming and cancellation tokens.
 
@@ -35,9 +35,10 @@ This repository hosts a C# Windows Forms (.NET 10) desktop application for autom
 ## Configuration & Storage Conventions
 
 - **Persistence Path**: `%ProgramData%\Orih Tech\HyperVBackup\config.json`
+- **Default Backup Target**: `%ProgramData%\Orih Tech\HyperVBackup\backups\` (with internal subdirectories `temp/` and `compressed/`)
 - **Logs Directory**: `%ProgramData%\Orih Tech\HyperVBackup\logs\` (and `<BackupRoot>\<Date>.log`)
-- **Default Drive**: `F:` (fallback to available drive if not present)
 - **Empty VM List Behavior**: If no VMs are selected / list is empty, the application backs up **all** discovered Hyper-V virtual machines.
+- **Pre-flight Checks**: Before running export, the application validates executable existence/integrity (7-Zip, Rclone) and tests Rclone remote connectivity.
 
 ---
 

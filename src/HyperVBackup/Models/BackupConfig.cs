@@ -5,7 +5,15 @@ namespace HyperVBackup.Models
 {
     public class BackupConfig
     {
-        public string BackupDrive { get; set; } = "F:";
+        public string BackupDestination { get; set; } = string.Empty;
+
+        // Backward compatibility property for existing JSON configuration files
+        public string BackupDrive
+        {
+            get => BackupDestination;
+            set => BackupDestination = value;
+        }
+
         public string SevenZipPath { get; set; } = string.Empty;
         public string RclonePath { get; set; } = string.Empty;
         public string RcloneRemote { get; set; } = "onedrive-backup:Backups_HyperV";
