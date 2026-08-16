@@ -120,7 +120,11 @@ namespace HyperVBackup.UI
             txtRcloneRemote.Text = _config.RcloneRemote;
             chkBackupAllIfEmpty.Checked = _config.BackupAllIfEmpty;
 
-            // Auto-detect missing external binaries on first launch if empty
+            _loggerService.LogInfo($"Configuration loaded from: {_configService.ConfigFilePath}");
+            _loggerService.LogInfo($"Backup Target: {txtBackupDrive.Text}");
+            _loggerService.LogInfo($"Rclone Remote: {_config.RcloneRemote}");
+
+            // Auto-detect missing external binaries on launch only if they were not specified in config.json
             if (string.IsNullOrWhiteSpace(txtSevenZipPath.Text))
             {
                 DetectSevenZip(silent: true);
@@ -178,7 +182,8 @@ namespace HyperVBackup.UI
                 chkListVms.Items.Clear();
                 foreach (var vm in vms)
                 {
-                    bool shouldCheck = _config.PredefinedVms.Contains(vm) || _config.PredefinedVms.Count == 0;
+                    bool shouldCheck = _config.PredefinedVms.Contains(vm) || 
+                                       (_config.PredefinedVms.Count == 0 && _config.BackupAllIfEmpty);
                     chkListVms.Items.Add(vm, shouldCheck);
                 }
 

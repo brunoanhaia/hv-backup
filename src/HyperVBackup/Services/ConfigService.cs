@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using HyperVBackup.Models;
 
 namespace HyperVBackup.Services
@@ -19,7 +20,9 @@ namespace HyperVBackup.Services
     {
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
-            WriteIndented = true
+            WriteIndented = true,
+            PropertyNameCaseInsensitive = true,
+            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
         };
 
         public string ConfigFolderPath { get; }
@@ -63,6 +66,17 @@ namespace HyperVBackup.Services
             {
                 BackupDestination = DefaultBackupFolderPath
             };
+
+            // If config file doesn't exist yet, save the default config to ensure it's persisted in %ProgramData%
+            try
+            {
+                SaveConfig(defaultConfig);
+            }
+            catch
+            {
+                // Non-fatal if initial save fails
+            }
+
             return defaultConfig;
         }
 
