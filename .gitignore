@@ -1,5 +1,39 @@
+# Build and output directories
 bin/
 obj/
 dist/
-*.user
+publish/
+
+# Visual Studio files
 .vs/
+*.user
+*.userosv
+*.userprefs
+*.sln.docstates
+*.suo
+
+# Environment configuration & secrets
+.env
+.env.*
+secrets.json
+appsettings.*.json
+
+# Logs and runtime artifacts
+*.log
+*.tmp
+*.bak
+
+# Installer / Packaging build artifacts
+*.msi
+*.wixobj
+*.wixpdb
+_wix/
+
+# IDE files
+.vscode/
+.idea/
+
+# Test results & coverage
+TestResults/
+*.trx
+*.coverage
