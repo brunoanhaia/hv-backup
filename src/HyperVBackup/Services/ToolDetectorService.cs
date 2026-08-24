@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 
 namespace HyperVBackup.Services
 {
@@ -11,6 +12,10 @@ namespace HyperVBackup.Services
 
     public class ToolDetectorService : IToolDetectorService
     {
+        private const string _sevenZipExe = "7z.exe";
+        private const string _rcloneDir = "rclone";
+        private const string _rcloneExe = "rclone.exe";
+
         private readonly string _programDataToolsDir;
 
         public ToolDetectorService()
@@ -26,24 +31,16 @@ namespace HyperVBackup.Services
 
             string[] candidatePaths = new[]
             {
-                Path.Combine(_programDataToolsDir, "tools", "7z", "7z.exe"),
-                Path.Combine(_programDataToolsDir, "bin", "7z", "7z.exe"),
-                Path.Combine(_programDataToolsDir, "7z.exe"),
-                Path.Combine(programFiles, "7-Zip", "7z.exe"),
-                Path.Combine(programFiles, "PeaZip", "res", "bin", "7z", "7z.exe"),
-                Path.Combine(programFilesX86, "7-Zip", "7z.exe"),
-                Path.Combine(programFilesX86, "PeaZip", "res", "bin", "7z", "7z.exe")
+                Path.Combine(_programDataToolsDir, "tools", "7z", _sevenZipExe),
+                Path.Combine(_programDataToolsDir, "bin", "7z", _sevenZipExe),
+                Path.Combine(_programDataToolsDir, _sevenZipExe),
+                Path.Combine(programFiles, "7-Zip", _sevenZipExe),
+                Path.Combine(programFiles, "PeaZip", "res", "bin", "7z", _sevenZipExe),
+                Path.Combine(programFilesX86, "7-Zip", _sevenZipExe),
+                Path.Combine(programFilesX86, "PeaZip", "res", "bin", "7z", _sevenZipExe)
             };
 
-            foreach (var path in candidatePaths)
-            {
-                if (File.Exists(path))
-                {
-                    return path;
-                }
-            }
-
-            return null;
+            return candidatePaths.FirstOrDefault(File.Exists);
         }
 
         public string? DetectRclone()
@@ -53,22 +50,14 @@ namespace HyperVBackup.Services
 
             string[] candidatePaths = new[]
             {
-                Path.Combine(_programDataToolsDir, "tools", "rclone", "rclone.exe"),
-                Path.Combine(_programDataToolsDir, "bin", "rclone", "rclone.exe"),
-                Path.Combine(_programDataToolsDir, "rclone.exe"),
-                Path.Combine(programFiles, "rclone", "rclone.exe"),
-                Path.Combine(programFilesX86, "rclone", "rclone.exe")
+                Path.Combine(_programDataToolsDir, "tools", _rcloneDir, _rcloneExe),
+                Path.Combine(_programDataToolsDir, "bin", _rcloneDir, _rcloneExe),
+                Path.Combine(_programDataToolsDir, _rcloneExe),
+                Path.Combine(programFiles, _rcloneDir, _rcloneExe),
+                Path.Combine(programFilesX86, _rcloneDir, _rcloneExe)
             };
 
-            foreach (var path in candidatePaths)
-            {
-                if (File.Exists(path))
-                {
-                    return path;
-                }
-            }
-
-            return null;
+            return candidatePaths.FirstOrDefault(File.Exists);
         }
     }
 }

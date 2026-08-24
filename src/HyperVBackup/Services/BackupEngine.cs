@@ -127,9 +127,15 @@ namespace HyperVBackup.Services
                 _logger.LogSuccess($"[Pre-flight] Rclone remote verified: {remoteMsg}");
 
                 // --- VM DISCOVERY & SELECTION ---
-                List<string> targetVms = selectedVms != null && selectedVms.Count > 0 
-                    ? selectedVms 
-                    : (config.PredefinedVms != null && config.PredefinedVms.Count > 0 ? config.PredefinedVms : new List<string>());
+                List<string> targetVms = new List<string>();
+                if (selectedVms != null && selectedVms.Count > 0)
+                {
+                    targetVms = selectedVms;
+                }
+                else if (config.PredefinedVms != null && config.PredefinedVms.Count > 0)
+                {
+                    targetVms = config.PredefinedVms;
+                }
 
                 if (targetVms.Count == 0 && config.BackupAllIfEmpty)
                 {
