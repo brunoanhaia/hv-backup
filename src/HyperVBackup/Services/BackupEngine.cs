@@ -60,21 +60,21 @@ namespace HyperVBackup.Services
             string drivePart = destination.TrimEnd('\\', '/');
             if (drivePart.Length == 2 && drivePart[1] == ':')
             {
-                backupRoot = Path.Combine(drivePart + Path.DirectorySeparatorChar, "backup");
+                backupRoot = Path.Join(drivePart + Path.DirectorySeparatorChar, "backup");
             }
             else
             {
                 backupRoot = destination;
             }
 
-            string currentBackupTempRoot = Path.Combine(backupRoot, "temp", currentDate);
-            string currentBackupCompressedRoot = Path.Combine(backupRoot, "compressed");
+            string currentBackupTempRoot = Path.Join(backupRoot, "temp", currentDate);
+            string currentBackupCompressedRoot = Path.Join(backupRoot, "compressed");
 
             string logDir = !string.IsNullOrWhiteSpace(config.LogDirectory) && Directory.Exists(config.LogDirectory)
                 ? config.LogDirectory
                 : _configService.LogsFolderPath;
 
-            string logFile = Path.Combine(logDir, $"{currentDate}.log");
+            string logFile = Path.Join(logDir, $"{currentDate}.log");
 
             _logger.StartSession(logFile);
 
@@ -163,12 +163,26 @@ namespace HyperVBackup.Services
                     cancellationToken.ThrowIfCancellationRequested();
 
                     string vm = targetVms[i];
+                    if (!IsSafeVmName(vm))
+                    {
+                        _logger.LogWarning($"Skipping VM with an unsafe name: '{vm}'. VM names must not contain path separators or drive specifiers.");
+                        continue;
+                    }
+
                     _logger.LogInfo($"\n[{DateTime.Now:HH:mm:ss}] Processing VM: {vm}");
 
                     ReportProgress(vm, $"Processing VM {i + 1} of {targetVms.Count}: {vm}", completedCount, targetVms.Count);
 
-                    string vmExportPath = Path.Combine(currentBackupTempRoot, vm);
-                    string outputFile = Path.Combine(currentBackupCompressedRoot, vm, $"{vm}-{currentDate}");
+                    string vmExportPath = Path.Join(currentBackupTempRoot, vm);
+                    string outputFile = Path.Join(currentBackupCompressedRoot, vm, $"{vm}-{currentDate}");
+
+                    // Defense in depth: even with a validated name, never operate outside the backup roots.
+                    if (!IsContainedInDirectory(vmExportPath, currentBackupTempRoot) ||
+                        !IsContainedInDirectory(outputFile, currentBackupCompressedRoot))
+                    {
+                        _logger.LogWarning($"Skipping VM '{vm}': the resolved path escapes the backup root directory.");
+                        continue;
+                    }
 
                     // 1. Live Export
                     _logger.LogInfo("-> Exporting VM (Online)...");
@@ -286,6 +300,29 @@ namespace HyperVBackup.Services
             }
 
             return new List<string>();
+        }
+
+        internal static bool IsSafeVmName(string? vmName)
+        {
+            if (string.IsNullOrWhiteSpace(vmName) || vmName == "." || vmName == "..")
+            {
+                return false;
+            }
+
+            // A VM name is used as a single path segment. Reject invalid file-name
+            // characters and anything that could act as a path separator or drive
+            // specifier, so Path.Join can never escape the backup root.
+            return vmName.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
+                && vmName.IndexOfAny(new[] { '/', '\\', ':' }) < 0;
+        }
+
+        internal static bool IsContainedInDirectory(string candidatePath, string rootDirectory)
+        {
+            string root = Path.GetFullPath(rootDirectory)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            string fullCandidate = Path.GetFullPath(candidatePath);
+            return fullCandidate.StartsWith(root, StringComparison.OrdinalIgnoreCase);
         }
     }
 }
