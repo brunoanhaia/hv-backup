@@ -31,13 +31,16 @@ namespace HyperVBackup.Services
                 throw new InvalidOperationException($"Error retrieving Hyper-V virtual machines: {result.StandardError}");
             }
 
-            var lines = result.StandardOutput
+            return ParseVmNames(result.StandardOutput);
+        }
+
+        internal static List<string> ParseVmNames(string output)
+        {
+            return output
                 .Split(LineSeparators, StringSplitOptions.RemoveEmptyEntries)
                 .Select(s => s.Trim())
                 .Where(s => !string.IsNullOrWhiteSpace(s))
                 .ToList();
-
-            return lines;
         }
 
         public async Task<bool> ExportVmAsync(
