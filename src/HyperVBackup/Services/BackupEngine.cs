@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -56,25 +57,14 @@ namespace HyperVBackup.Services
             }
 
             // Normalize backupRoot
-            string backupRoot;
-            string drivePart = destination.TrimEnd('\\', '/');
-            if (drivePart.Length == 2 && drivePart[1] == ':')
-            {
-                backupRoot = Path.Join(drivePart + Path.DirectorySeparatorChar, "backup");
-            }
-            else
-            {
-                backupRoot = destination;
-            }
-
-            string currentBackupTempRoot = Path.Join(backupRoot, "temp", currentDate);
-            string currentBackupCompressedRoot = Path.Join(backupRoot, "compressed");
+            string backupRoot = NormalizeBackupRoot(destination);
+            var (currentBackupTempRoot, currentBackupCompressedRoot) = GetBackupRoots(backupRoot, currentDate);
 
             string logDir = !string.IsNullOrWhiteSpace(config.LogDirectory) && Directory.Exists(config.LogDirectory)
                 ? config.LogDirectory
                 : _configService.LogsFolderPath;
 
-            string logFile = Path.Join(logDir, $"{currentDate}.log");
+            string logFile = GetLogFilePath(logDir, currentDate);
 
             _logger.StartSession(logFile);
 
@@ -163,24 +153,9 @@ namespace HyperVBackup.Services
                     cancellationToken.ThrowIfCancellationRequested();
 
                     string vm = targetVms[i];
-                    if (!IsSafeVmName(vm))
+                    if (!TryGetVmPaths(currentBackupTempRoot, currentBackupCompressedRoot, vm, currentDate, out string vmExportPath, out string outputFile))
                     {
-                        _logger.LogWarning($"Skipping VM with an unsafe name: '{vm}'. VM names must not contain path separators or drive specifiers.");
-                        continue;
-                    }
-
-                    _logger.LogInfo($"\n[{DateTime.Now:HH:mm:ss}] Processing VM: {vm}");
-
-                    ReportProgress(vm, $"Processing VM {i + 1} of {targetVms.Count}: {vm}", completedCount, targetVms.Count);
-
-                    string vmExportPath = Path.Join(currentBackupTempRoot, vm);
-                    string outputFile = Path.Join(currentBackupCompressedRoot, vm, $"{vm}-{currentDate}");
-
-                    // Defense in depth: even with a validated name, never operate outside the backup roots.
-                    if (!IsContainedInDirectory(vmExportPath, currentBackupTempRoot) ||
-                        !IsContainedInDirectory(outputFile, currentBackupCompressedRoot))
-                    {
-                        _logger.LogWarning($"Skipping VM '{vm}': the resolved path escapes the backup root directory.");
+                        _logger.LogWarning($"Skipping VM with an unsafe or escaping name: '{vm}'.");
                         continue;
                     }
 
@@ -302,6 +277,30 @@ namespace HyperVBackup.Services
             return new List<string>();
         }
 
+        private static readonly SearchValues<char> InvalidFileNameChars = SearchValues.Create(Path.GetInvalidFileNameChars());
+        private static readonly SearchValues<char> PathSpecifierChars = SearchValues.Create("/\\:");
+
+        internal static string NormalizeBackupRoot(string destination)
+        {
+            string drivePart = destination.TrimEnd('\\', '/');
+            if (drivePart.Length == 2 && drivePart[1] == ':')
+            {
+                return Path.Join(drivePart + Path.DirectorySeparatorChar, "backup");
+            }
+
+            return destination;
+        }
+
+        internal static (string TempRoot, string CompressedRoot) GetBackupRoots(string backupRoot, string currentDate)
+        {
+            return (Path.Join(backupRoot, "temp", currentDate), Path.Join(backupRoot, "compressed"));
+        }
+
+        internal static string GetLogFilePath(string logDirectory, string currentDate)
+        {
+            return Path.Join(logDirectory, $"{currentDate}.log");
+        }
+
         internal static bool IsSafeVmName(string? vmName)
         {
             if (string.IsNullOrWhiteSpace(vmName) || vmName == "." || vmName == "..")
@@ -312,8 +311,8 @@ namespace HyperVBackup.Services
             // A VM name is used as a single path segment. Reject invalid file-name
             // characters and anything that could act as a path separator or drive
             // specifier, so Path.Join can never escape the backup root.
-            return vmName.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
-                && vmName.IndexOfAny(new[] { '/', '\\', ':' }) < 0;
+            return !vmName.AsSpan().ContainsAny(InvalidFileNameChars)
+                && !vmName.AsSpan().ContainsAny(PathSpecifierChars);
         }
 
         internal static bool IsContainedInDirectory(string candidatePath, string rootDirectory)
@@ -323,6 +322,37 @@ namespace HyperVBackup.Services
                 + Path.DirectorySeparatorChar;
             string fullCandidate = Path.GetFullPath(candidatePath);
             return fullCandidate.StartsWith(root, StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static bool TryGetVmPaths(
+            string tempRoot,
+            string compressedRoot,
+            string vmName,
+            string currentDate,
+            out string exportPath,
+            out string outputFile)
+        {
+            exportPath = string.Empty;
+            outputFile = string.Empty;
+
+            if (!IsSafeVmName(vmName))
+            {
+                return false;
+            }
+
+            string candidateExportPath = Path.Join(tempRoot, vmName);
+            string candidateOutputFile = Path.Join(compressedRoot, vmName, $"{vmName}-{currentDate}");
+
+            // Defense in depth: even with a validated name, never operate outside the backup roots.
+            if (!IsContainedInDirectory(candidateExportPath, tempRoot) ||
+                !IsContainedInDirectory(candidateOutputFile, compressedRoot))
+            {
+                return false;
+            }
+
+            exportPath = candidateExportPath;
+            outputFile = candidateOutputFile;
+            return true;
         }
     }
 }
