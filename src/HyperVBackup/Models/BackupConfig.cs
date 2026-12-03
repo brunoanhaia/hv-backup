@@ -29,10 +29,9 @@ namespace HyperVBackup.Models
         public bool BackupAllIfEmpty { get; set; } = true;
         public string LogDirectory { get; set; } = string.Empty;
 
-        // Download endpoints are configurable; the expected SHA-256 checksums and the
-        // Rclone SHA256SUMS manifest URL are NOT: they are pinned as compile-time
-        // constants in PinnedToolChecksums to keep the integrity verification
-        // tamper-resistant.
+        // Download endpoints are configurable; the expected SHA-256 checksums are NOT:
+        // they are pinned as compile-time constants in PinnedToolChecksums and are the
+        // single source of trust for the integrity verification.
         public string RcloneZipUrl { get; set; } = "https://downloads.rclone.org/v1.75.0/rclone-v1.75.0-windows-amd64.zip";
         public string SevenZipInstallerUrl { get; set; } = "https://www.7-zip.org/a/7z2602-x64.exe";
     }

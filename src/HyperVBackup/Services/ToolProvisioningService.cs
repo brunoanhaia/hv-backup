@@ -20,19 +20,24 @@ namespace HyperVBackup.Services
     public class ToolProvisioningService : IToolProvisioningService
     {
         private readonly HttpClient _httpClient;
-
         private readonly IConfigService _configService;
+        private readonly string _rcloneSha256;
         public string ToolsRootDirectory { get; }
 
         public ToolProvisioningService(IConfigService configService)
-            : this(configService, new HttpClient { Timeout = TimeSpan.FromMinutes(5) }, null)
+            : this(configService, new HttpClient { Timeout = TimeSpan.FromMinutes(5) }, null, null)
         {
         }
 
-        internal ToolProvisioningService(IConfigService configService, HttpClient httpClient, string? toolsRootDirectory)
+        internal ToolProvisioningService(
+            IConfigService configService,
+            HttpClient httpClient,
+            string? toolsRootDirectory,
+            string? rcloneSha256 = null)
         {
             _configService = configService;
             _httpClient = httpClient;
+            _rcloneSha256 = rcloneSha256 ?? PinnedToolChecksums.RcloneSha256;
             string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
             ToolsRootDirectory = toolsRootDirectory ?? Path.Combine(programData, "Orih Tech", "HyperVBackup", "tools");
         }
@@ -71,34 +76,15 @@ namespace HyperVBackup.Services
                 string computedHash = await ComputeSha256Async(tempZip, cancellationToken);
                 logCallback?.Invoke($"Computed SHA-256: {computedHash}");
 
-                // 3. Verify against pinned SHA-256 or dynamic SHA256SUMS from Rclone official release
-                bool verified = false;
-                if (computedHash.Equals(PinnedToolChecksums.RcloneSha256, StringComparison.OrdinalIgnoreCase))
+                // 3. Verify against the pinned SHA-256, the single source of trust.
+                // There is deliberately no manifest fallback: a configurable manifest
+                // authorizes hashes, so trusting it would let a crafted config.json
+                // approve an arbitrary archive.
+                if (!computedHash.Equals(_rcloneSha256, StringComparison.OrdinalIgnoreCase))
                 {
-                    verified = true;
-                    logCallback?.Invoke("SHA-256 verified successfully against official published checksum.");
+                    throw new InvalidOperationException($"SHA-256 verification failed for Rclone! Expected {_rcloneSha256}, got {computedHash}. The downloaded file will be deleted.");
                 }
-                else
-                {
-                    try
-                    {
-                        string sumsContent = await _httpClient.GetStringAsync(PinnedToolChecksums.RcloneSha256SumsUrl, cancellationToken);
-                        if (sumsContent.Contains(computedHash, StringComparison.OrdinalIgnoreCase))
-                        {
-                            verified = true;
-                            logCallback?.Invoke("SHA-256 verified successfully via official SHA256SUMS manifest.");
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        logCallback?.Invoke($"Note: Could not reach SHA256SUMS endpoint ({ex.Message}).");
-                    }
-                }
-
-                if (!verified)
-                {
-                    throw new InvalidOperationException($"SHA-256 verification failed for Rclone! Expected {PinnedToolChecksums.RcloneSha256}, got {computedHash}. The downloaded file will be deleted.");
-                }
+                logCallback?.Invoke("SHA-256 verified successfully against official published checksum.");
 
                 // 4. Extract rclone.exe from zip
                 logCallback?.Invoke($"Extracting rclone.exe to '{rcloneDir}'...");

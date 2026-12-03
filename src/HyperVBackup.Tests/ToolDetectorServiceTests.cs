@@ -83,14 +83,19 @@ namespace HyperVBackup.Tests
         {
             var service = new ToolDetectorService();
 
-            // Must not throw regardless of what is installed on the machine running the tests.
-            _ = service.DetectSevenZip();
-            _ = service.DetectRclone();
+            string? sevenZip = service.DetectSevenZip();
+            string? rclone = service.DetectRclone();
+
+            // Must not throw regardless of what is installed, and any reported path
+            // must be an existing executable.
+            Assert.True(sevenZip is null || File.Exists(sevenZip));
+            Assert.True(rclone is null || File.Exists(rclone));
         }
 
         public void Dispose()
         {
             _root.Dispose();
+            GC.SuppressFinalize(this);
         }
     }
 }

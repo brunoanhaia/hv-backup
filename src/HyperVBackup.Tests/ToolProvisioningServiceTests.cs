@@ -18,6 +18,7 @@ namespace HyperVBackup.Tests
         public void Dispose()
         {
             _root.Dispose();
+            GC.SuppressFinalize(this);
         }
 
         private static byte[] CreateZipBytes(params (string EntryName, byte[] Content)[] entries)
@@ -63,21 +64,23 @@ namespace HyperVBackup.Tests
         }
 
         [Fact]
-        public async Task EnsureRcloneAsync_DownloadsVerifiesAndExtracts_WhenManifestContainsComputedHash()
+        public async Task EnsureRcloneAsync_DownloadsVerifiesPinnedHashAndExtracts()
         {
             byte[] rcloneBinary = { 0x01, 0x02, 0x03 };
             byte[] zipBytes = CreateZipBytes(("rclone-v1.75.0-windows-amd64/rclone.exe", rcloneBinary));
-            string zipHash = Sha256Hex(zipBytes);
-            var handler = new StubHttpMessageHandler(request =>
-                request.RequestUri!.AbsolutePath.EndsWith("SHA256SUMS", StringComparison.OrdinalIgnoreCase)
-                    ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent($"{zipHash}  rclone-v1.75.0-windows-amd64.zip") }
-                    : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(zipBytes) });
+            var handler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(zipBytes)
+            });
             var stubConfig = new StubConfigService(new BackupConfig
             {
                 RcloneZipUrl = RcloneZipUrl
             });
             using var httpClient = new HttpClient(handler);
-            var service = new ToolProvisioningService(stubConfig, httpClient, ToolsRoot);
+            // The internal constructor accepts the expected hash so the success path can be
+            // exercised with a fabricated archive; the public constructor always uses the
+            // compile-time pin.
+            var service = new ToolProvisioningService(stubConfig, httpClient, ToolsRoot, Sha256Hex(zipBytes));
             var logs = new List<string>();
 
             string result = await service.EnsureRcloneAsync(logs.Add);
@@ -86,19 +89,18 @@ namespace HyperVBackup.Tests
             Assert.True(File.Exists(result));
             Assert.Equal(rcloneBinary, await File.ReadAllBytesAsync(result));
             Assert.False(File.Exists(Path.Combine(ToolsRoot, "rclone", "rclone_download.zip")));
-            Assert.Contains(logs, line => line.Contains("SHA-256 verified successfully via official SHA256SUMS manifest", StringComparison.OrdinalIgnoreCase));
-            Assert.Equal(2, handler.Requests.Count);
+            Assert.Contains(logs, line => line.Contains("SHA-256 verified successfully", StringComparison.OrdinalIgnoreCase));
+            Assert.Single(handler.Requests);
             Assert.Equal(RcloneZipUrl, handler.Requests[0].RequestUri!.ToString());
-            Assert.Equal(PinnedToolChecksums.RcloneSha256SumsUrl, handler.Requests[1].RequestUri!.ToString());
         }
 
         [Fact]
-        public async Task EnsureRcloneAsync_Throws_WhenHashMatchesNeitherPinNorManifest()
+        public async Task EnsureRcloneAsync_Throws_WhenDownloadedHashDoesNotMatchPinnedChecksum()
         {
             byte[] zipBytes = CreateZipBytes(("rclone-v1.75.0-windows-amd64/rclone.exe", new byte[] { 0x04 }));
             var handler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent("0000000000000000000000000000000000000000000000000000000000000000  unrelated.zip")
+                Content = new ByteArrayContent(zipBytes)
             });
             var stubConfig = new StubConfigService(new BackupConfig
             {
@@ -113,46 +115,23 @@ namespace HyperVBackup.Tests
             Assert.Contains("SHA-256 verification failed for Rclone", exception.Message);
             Assert.Contains(PinnedToolChecksums.RcloneSha256, exception.Message);
             Assert.False(File.Exists(Path.Combine(ToolsRoot, "rclone", "rclone_download.zip")));
-        }
-
-        [Fact]
-        public async Task EnsureRcloneAsync_Throws_WhenManifestEndpointIsUnreachable()
-        {
-            byte[] zipBytes = CreateZipBytes(("rclone-v1.75.0-windows-amd64/rclone.exe", new byte[] { 0x05 }));
-            var handler = new StubHttpMessageHandler(request =>
-                request.RequestUri!.AbsolutePath.EndsWith("SHA256SUMS", StringComparison.OrdinalIgnoreCase)
-                    ? throw new HttpRequestException("stub network failure")
-                    : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(zipBytes) });
-            var stubConfig = new StubConfigService(new BackupConfig
-            {
-                RcloneZipUrl = RcloneZipUrl
-            });
-            using var httpClient = new HttpClient(handler);
-            var service = new ToolProvisioningService(stubConfig, httpClient, ToolsRoot);
-            var logs = new List<string>();
-
-            var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => service.EnsureRcloneAsync(logs.Add));
-
-            Assert.Contains("SHA-256 verification failed for Rclone", exception.Message);
-            Assert.Contains(logs, line => line.Contains("stub network failure", StringComparison.OrdinalIgnoreCase));
+            Assert.Single(handler.Requests);
         }
 
         [Fact]
         public async Task EnsureRcloneAsync_Throws_WhenArchiveDoesNotContainRcloneExe()
         {
             byte[] zipBytes = CreateZipBytes(("rclone-v1.75.0-windows-amd64/README.txt", new byte[] { 0x06 }));
-            string zipHash = Sha256Hex(zipBytes);
-            var handler = new StubHttpMessageHandler(request =>
-                request.RequestUri!.AbsolutePath.EndsWith("SHA256SUMS", StringComparison.OrdinalIgnoreCase)
-                    ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent($"{zipHash}  rclone-v1.75.0-windows-amd64.zip") }
-                    : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(zipBytes) });
+            var handler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(zipBytes)
+            });
             var stubConfig = new StubConfigService(new BackupConfig
             {
                 RcloneZipUrl = RcloneZipUrl
             });
             using var httpClient = new HttpClient(handler);
-            var service = new ToolProvisioningService(stubConfig, httpClient, ToolsRoot);
+            var service = new ToolProvisioningService(stubConfig, httpClient, ToolsRoot, Sha256Hex(zipBytes));
 
             var exception = await Assert.ThrowsAsync<FileNotFoundException>(
                 () => service.EnsureRcloneAsync());
