@@ -17,27 +17,35 @@ namespace HyperVBackup.Services
         private const string _rcloneExe = "rclone.exe";
 
         private readonly string _programDataToolsDir;
+        private readonly string _programFiles;
+        private readonly string _programFilesX86;
 
         public ToolDetectorService()
+            : this(
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Orih Tech", "HyperVBackup"),
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86))
         {
-            string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-            _programDataToolsDir = Path.Combine(programData, "Orih Tech", "HyperVBackup");
+        }
+
+        internal ToolDetectorService(string programDataToolsDir, string programFiles, string programFilesX86)
+        {
+            _programDataToolsDir = programDataToolsDir;
+            _programFiles = programFiles;
+            _programFilesX86 = programFilesX86;
         }
 
         public string? DetectSevenZip()
         {
-            string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            string programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-
             string[] candidatePaths = new[]
             {
                 Path.Combine(_programDataToolsDir, "tools", "7z", _sevenZipExe),
                 Path.Combine(_programDataToolsDir, "bin", "7z", _sevenZipExe),
                 Path.Combine(_programDataToolsDir, _sevenZipExe),
-                Path.Combine(programFiles, "7-Zip", _sevenZipExe),
-                Path.Combine(programFiles, "PeaZip", "res", "bin", "7z", _sevenZipExe),
-                Path.Combine(programFilesX86, "7-Zip", _sevenZipExe),
-                Path.Combine(programFilesX86, "PeaZip", "res", "bin", "7z", _sevenZipExe)
+                Path.Combine(_programFiles, "7-Zip", _sevenZipExe),
+                Path.Combine(_programFiles, "PeaZip", "res", "bin", "7z", _sevenZipExe),
+                Path.Combine(_programFilesX86, "7-Zip", _sevenZipExe),
+                Path.Combine(_programFilesX86, "PeaZip", "res", "bin", "7z", _sevenZipExe)
             };
 
             return candidatePaths.FirstOrDefault(File.Exists);
@@ -45,16 +53,13 @@ namespace HyperVBackup.Services
 
         public string? DetectRclone()
         {
-            string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            string programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-
             string[] candidatePaths = new[]
             {
                 Path.Combine(_programDataToolsDir, "tools", _rcloneDir, _rcloneExe),
                 Path.Combine(_programDataToolsDir, "bin", _rcloneDir, _rcloneExe),
                 Path.Combine(_programDataToolsDir, _rcloneExe),
-                Path.Combine(programFiles, _rcloneDir, _rcloneExe),
-                Path.Combine(programFilesX86, _rcloneDir, _rcloneExe)
+                Path.Combine(_programFiles, _rcloneDir, _rcloneExe),
+                Path.Combine(_programFilesX86, _rcloneDir, _rcloneExe)
             };
 
             return candidatePaths.FirstOrDefault(File.Exists);

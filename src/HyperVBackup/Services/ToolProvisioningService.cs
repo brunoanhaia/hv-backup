@@ -19,20 +19,22 @@ namespace HyperVBackup.Services
 
     public class ToolProvisioningService : IToolProvisioningService
     {
-        private static readonly HttpClient _httpClient = new()
-        {
-            Timeout = TimeSpan.FromMinutes(5)
-        };
-
+        private readonly HttpClient _httpClient;
 
         private readonly IConfigService _configService;
         public string ToolsRootDirectory { get; }
 
         public ToolProvisioningService(IConfigService configService)
+            : this(configService, new HttpClient { Timeout = TimeSpan.FromMinutes(5) }, null)
+        {
+        }
+
+        internal ToolProvisioningService(IConfigService configService, HttpClient httpClient, string? toolsRootDirectory)
         {
             _configService = configService;
+            _httpClient = httpClient;
             string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-            ToolsRootDirectory = Path.Combine(programData, "Orih Tech", "HyperVBackup", "tools");
+            ToolsRootDirectory = toolsRootDirectory ?? Path.Combine(programData, "Orih Tech", "HyperVBackup", "tools");
         }
 
         public async Task<string> EnsureRcloneAsync(Action<string>? logCallback = null, CancellationToken cancellationToken = default)
@@ -69,9 +71,9 @@ namespace HyperVBackup.Services
                 string computedHash = await ComputeSha256Async(tempZip, cancellationToken);
                 logCallback?.Invoke($"Computed SHA-256: {computedHash}");
 
-                // 3. Verify against known SHA-256 or dynamic SHA256SUMS from Rclone official release
+                // 3. Verify against pinned SHA-256 or dynamic SHA256SUMS from Rclone official release
                 bool verified = false;
-                if (computedHash.Equals(config.KnownRcloneSha256, StringComparison.OrdinalIgnoreCase))
+                if (computedHash.Equals(PinnedToolChecksums.RcloneSha256, StringComparison.OrdinalIgnoreCase))
                 {
                     verified = true;
                     logCallback?.Invoke("SHA-256 verified successfully against official published checksum.");
@@ -95,7 +97,7 @@ namespace HyperVBackup.Services
 
                 if (!verified)
                 {
-                    throw new InvalidOperationException($"SHA-256 verification failed for Rclone! Expected {config.KnownRcloneSha256}, got {computedHash}. The downloaded file will be deleted.");
+                    throw new InvalidOperationException($"SHA-256 verification failed for Rclone! Expected {PinnedToolChecksums.RcloneSha256}, got {computedHash}. The downloaded file will be deleted.");
                 }
 
                 // 4. Extract rclone.exe from zip
@@ -132,8 +134,6 @@ namespace HyperVBackup.Services
 
         public async Task<string> EnsureSevenZipAsync(Action<string>? logCallback = null, CancellationToken cancellationToken = default)
         {
-            var config = _configService.LoadConfig();
-
             string sevenZipDir = Path.Combine(ToolsRootDirectory, "7z");
             string sevenZipExe = Path.Combine(sevenZipDir, "7z.exe");
 
@@ -145,6 +145,8 @@ namespace HyperVBackup.Services
 
             Directory.CreateDirectory(sevenZipDir);
             string tempInstaller = Path.Combine(sevenZipDir, "7z_installer.exe");
+
+            var config = _configService.LoadConfig();
 
             try
             {
@@ -164,10 +166,10 @@ namespace HyperVBackup.Services
                 string computedHash = await ComputeSha256Async(tempInstaller, cancellationToken);
                 logCallback?.Invoke($"Computed SHA-256: {computedHash}");
 
-                // 3. Validate SHA-256
-                if (!computedHash.Equals(config.KnownSevenZipSha256, StringComparison.OrdinalIgnoreCase))
+                // 3. Validate SHA-256 against the pinned official 7-Zip release checksum
+                if (!computedHash.Equals(PinnedToolChecksums.SevenZipSha256, StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new InvalidOperationException($"SHA-256 verification failed for 7-Zip! Expected {config.KnownSevenZipSha256}, got {computedHash}. The downloaded file will be deleted.");
+                    throw new InvalidOperationException($"SHA-256 verification failed for 7-Zip! Expected {PinnedToolChecksums.SevenZipSha256}, got {computedHash}. The downloaded file will be deleted.");
                 }
                 logCallback?.Invoke("SHA-256 verified successfully against official 7-Zip release checksum.");
 

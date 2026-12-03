@@ -23,4 +23,8 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="HyperVBackup.Tests" />
+  </ItemGroup>
+
 </Project>
