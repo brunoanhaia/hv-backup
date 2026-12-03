@@ -39,13 +39,13 @@ namespace HyperVBackup.Services
         {
             string[] candidatePaths = new[]
             {
-                Path.Combine(_programDataToolsDir, "tools", "7z", _sevenZipExe),
-                Path.Combine(_programDataToolsDir, "bin", "7z", _sevenZipExe),
-                Path.Combine(_programDataToolsDir, _sevenZipExe),
-                Path.Combine(_programFiles, "7-Zip", _sevenZipExe),
-                Path.Combine(_programFiles, "PeaZip", "res", "bin", "7z", _sevenZipExe),
-                Path.Combine(_programFilesX86, "7-Zip", _sevenZipExe),
-                Path.Combine(_programFilesX86, "PeaZip", "res", "bin", "7z", _sevenZipExe)
+                Path.Join(_programDataToolsDir, "tools", "7z", _sevenZipExe),
+                Path.Join(_programDataToolsDir, "bin", "7z", _sevenZipExe),
+                Path.Join(_programDataToolsDir, _sevenZipExe),
+                Path.Join(_programFiles, "7-Zip", _sevenZipExe),
+                Path.Join(_programFiles, "PeaZip", "res", "bin", "7z", _sevenZipExe),
+                Path.Join(_programFilesX86, "7-Zip", _sevenZipExe),
+                Path.Join(_programFilesX86, "PeaZip", "res", "bin", "7z", _sevenZipExe)
             };
 
             return candidatePaths.FirstOrDefault(File.Exists);
@@ -55,11 +55,11 @@ namespace HyperVBackup.Services
         {
             string[] candidatePaths = new[]
             {
-                Path.Combine(_programDataToolsDir, "tools", _rcloneDir, _rcloneExe),
-                Path.Combine(_programDataToolsDir, "bin", _rcloneDir, _rcloneExe),
-                Path.Combine(_programDataToolsDir, _rcloneExe),
-                Path.Combine(_programFiles, _rcloneDir, _rcloneExe),
-                Path.Combine(_programFilesX86, _rcloneDir, _rcloneExe)
+                Path.Join(_programDataToolsDir, "tools", _rcloneDir, _rcloneExe),
+                Path.Join(_programDataToolsDir, "bin", _rcloneDir, _rcloneExe),
+                Path.Join(_programDataToolsDir, _rcloneExe),
+                Path.Join(_programFiles, _rcloneDir, _rcloneExe),
+                Path.Join(_programFilesX86, _rcloneDir, _rcloneExe)
             };
 
             return candidatePaths.FirstOrDefault(File.Exists);
