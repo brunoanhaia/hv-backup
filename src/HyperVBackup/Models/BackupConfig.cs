@@ -6,13 +6,7 @@ namespace HyperVBackup.Models
 {
     public class BackupConfig
     {
-        private string _backupDestination = string.Empty;
-
-        public string BackupDestination
-        {
-            get => _backupDestination;
-            set => _backupDestination = value;
-        }
+        public string BackupDestination { get; set; } = string.Empty;
 
         // Backward compatibility property for existing JSON configuration files
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -21,9 +15,9 @@ namespace HyperVBackup.Models
             get => null;
             set
             {
-                if (string.IsNullOrWhiteSpace(_backupDestination) && !string.IsNullOrWhiteSpace(value))
+                if (string.IsNullOrWhiteSpace(BackupDestination) && !string.IsNullOrWhiteSpace(value))
                 {
-                    _backupDestination = value;
+                    BackupDestination = value;
                 }
             }
         }
@@ -34,5 +28,11 @@ namespace HyperVBackup.Models
         public List<string> PredefinedVms { get; set; } = new List<string>();
         public bool BackupAllIfEmpty { get; set; } = true;
         public string LogDirectory { get; set; } = string.Empty;
+
+        // Download endpoints are configurable; the expected SHA-256 checksums are NOT:
+        // they are pinned as compile-time constants in PinnedToolChecksums and are the
+        // single source of trust for the integrity verification.
+        public string RcloneZipUrl { get; set; } = "https://downloads.rclone.org/v1.75.0/rclone-v1.75.0-windows-amd64.zip";
+        public string SevenZipInstallerUrl { get; set; } = "https://www.7-zip.org/a/7z2602-x64.exe";
     }
 }

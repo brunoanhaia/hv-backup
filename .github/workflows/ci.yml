@@ -24,3 +24,6 @@ jobs:
 
     - name: Build
       run: dotnet build HyperVBackup.slnx --configuration Release --no-restore
+
+    - name: Run tests
+      run: dotnet test HyperVBackup.slnx --configuration Release --no-build

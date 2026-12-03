@@ -9,6 +9,9 @@ jobs:
   build:
     name: Build and analyze
     runs-on: windows-latest
+    permissions:
+      id-token: write # Lets the job request a GitHub OIDC identity token (secretless analysis)
+      contents: read
     steps:
       - name: Set up JDK 17
         uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9 # v4.8.0
@@ -37,11 +40,16 @@ jobs:
         run: |
           New-Item -Path ${{ runner.temp }}\scanner -ItemType Directory
           dotnet tool update dotnet-sonarscanner --tool-path ${{ runner.temp }}\scanner
-      - name: Build and analyze
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      - name: Authenticate to SonarQube Cloud (secretless OIDC)
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1
+      - name: Build, test and analyze
         shell: powershell
         run: |
-          ${{ runner.temp }}\scanner\dotnet-sonarscanner begin /k:"brunoanhaia_hv-backup" /o:"brunoanhaia" /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
-          dotnet build
-          ${{ runner.temp }}\scanner\dotnet-sonarscanner end /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
+          ${{ runner.temp }}\scanner\dotnet-sonarscanner begin /k:"brunoanhaia_hv-backup" /o:"brunoanhaia" /d:sonar.token="$env:SONAR_TOKEN" /d:sonar.cs.opencover.reportsPaths="**/coverage.opencover.xml" /d:sonar.coverage.exclusions="src/HyperVBackup/UI/**"
+          dotnet build HyperVBackup.slnx --configuration Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test HyperVBackup.slnx --configuration Release --no-build --collect:"XPlat Code Coverage;Format=opencover"
+          $testExitCode = $LASTEXITCODE
+          ${{ runner.temp }}\scanner\dotnet-sonarscanner end /d:sonar.token="$env:SONAR_TOKEN"
+          if ($testExitCode -ne 0) { exit $testExitCode }
+          exit $LASTEXITCODE

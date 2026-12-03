@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 
 namespace HyperVBackup.Services
 {
@@ -11,64 +12,57 @@ namespace HyperVBackup.Services
 
     public class ToolDetectorService : IToolDetectorService
     {
+        private const string _sevenZipExe = "7z.exe";
+        private const string _rcloneDir = "rclone";
+        private const string _rcloneExe = "rclone.exe";
+
         private readonly string _programDataToolsDir;
+        private readonly string _programFiles;
+        private readonly string _programFilesX86;
 
         public ToolDetectorService()
+            : this(
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Orih Tech", "HyperVBackup"),
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86))
         {
-            string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-            _programDataToolsDir = Path.Combine(programData, "Orih Tech", "HyperVBackup");
+        }
+
+        internal ToolDetectorService(string programDataToolsDir, string programFiles, string programFilesX86)
+        {
+            _programDataToolsDir = programDataToolsDir;
+            _programFiles = programFiles;
+            _programFilesX86 = programFilesX86;
         }
 
         public string? DetectSevenZip()
         {
-            string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            string programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-
             string[] candidatePaths = new[]
             {
-                Path.Combine(_programDataToolsDir, "tools", "7z", "7z.exe"),
-                Path.Combine(_programDataToolsDir, "bin", "7z", "7z.exe"),
-                Path.Combine(_programDataToolsDir, "7z.exe"),
-                Path.Combine(programFiles, "7-Zip", "7z.exe"),
-                Path.Combine(programFiles, "PeaZip", "res", "bin", "7z", "7z.exe"),
-                Path.Combine(programFilesX86, "7-Zip", "7z.exe"),
-                Path.Combine(programFilesX86, "PeaZip", "res", "bin", "7z", "7z.exe")
+                Path.Join(_programDataToolsDir, "tools", "7z", _sevenZipExe),
+                Path.Join(_programDataToolsDir, "bin", "7z", _sevenZipExe),
+                Path.Join(_programDataToolsDir, _sevenZipExe),
+                Path.Join(_programFiles, "7-Zip", _sevenZipExe),
+                Path.Join(_programFiles, "PeaZip", "res", "bin", "7z", _sevenZipExe),
+                Path.Join(_programFilesX86, "7-Zip", _sevenZipExe),
+                Path.Join(_programFilesX86, "PeaZip", "res", "bin", "7z", _sevenZipExe)
             };
 
-            foreach (var path in candidatePaths)
-            {
-                if (File.Exists(path))
-                {
-                    return path;
-                }
-            }
-
-            return null;
+            return candidatePaths.FirstOrDefault(File.Exists);
         }
 
         public string? DetectRclone()
         {
-            string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            string programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-
             string[] candidatePaths = new[]
             {
-                Path.Combine(_programDataToolsDir, "tools", "rclone", "rclone.exe"),
-                Path.Combine(_programDataToolsDir, "bin", "rclone", "rclone.exe"),
-                Path.Combine(_programDataToolsDir, "rclone.exe"),
-                Path.Combine(programFiles, "rclone", "rclone.exe"),
-                Path.Combine(programFilesX86, "rclone", "rclone.exe")
+                Path.Join(_programDataToolsDir, "tools", _rcloneDir, _rcloneExe),
+                Path.Join(_programDataToolsDir, "bin", _rcloneDir, _rcloneExe),
+                Path.Join(_programDataToolsDir, _rcloneExe),
+                Path.Join(_programFiles, _rcloneDir, _rcloneExe),
+                Path.Join(_programFilesX86, _rcloneDir, _rcloneExe)
             };
 
-            foreach (var path in candidatePaths)
-            {
-                if (File.Exists(path))
-                {
-                    return path;
-                }
-            }
-
-            return null;
+            return candidatePaths.FirstOrDefault(File.Exists);
         }
     }
 }

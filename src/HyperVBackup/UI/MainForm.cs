@@ -34,7 +34,7 @@ namespace HyperVBackup.UI
 
             _configService = new ConfigService();
             _detectorService = new ToolDetectorService();
-            _provisioningService = new ToolProvisioningService();
+            _provisioningService = new ToolProvisioningService(_configService);
             _vmService = new HyperVVmService();
             _loggerService = new LoggerService();
             _pathValidationService = new PathValidationService();
@@ -187,7 +187,7 @@ namespace HyperVBackup.UI
 
             try
             {
-                var vms = await _vmService.GetAllVirtualMachinesAsync();
+                var vms = await _vmService.GetAllVirtualMachinesAsync(CancellationToken.None);
                 
                 chkListVms.Items.Clear();
                 foreach (var vm in vms)
@@ -246,7 +246,7 @@ namespace HyperVBackup.UI
                     {
                         lblStatus.Text = "Status: Downloading and verifying 7-Zip...";
                         _loggerService.LogInfo("[Setup] Starting 7-Zip download and integrity check...");
-                        string path = await _provisioningService.EnsureSevenZipAsync(line => _loggerService.LogInfo($"[Setup] {line}"));
+                        string path = await _provisioningService.EnsureSevenZipAsync(line => _loggerService.LogInfo($"[Setup] {line}"), CancellationToken.None);
                         txtSevenZipPath.Text = path;
                         SaveCurrentConfig(silent: true);
                         MessageBox.Show($"7-Zip was successfully downloaded and verified at:\n{path}", "Setup Completed", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -289,7 +289,7 @@ namespace HyperVBackup.UI
                     {
                         lblStatus.Text = "Status: Downloading and verifying Rclone...";
                         _loggerService.LogInfo("[Setup] Starting Rclone download and SHA-256 integrity check...");
-                        string path = await _provisioningService.EnsureRcloneAsync(line => _loggerService.LogInfo($"[Setup] {line}"));
+                        string path = await _provisioningService.EnsureRcloneAsync(line => _loggerService.LogInfo($"[Setup] {line}"), CancellationToken.None);
                         txtRclonePath.Text = path;
                         SaveCurrentConfig(silent: true);
                         MessageBox.Show($"Rclone was successfully downloaded and verified at:\n{path}", "Setup Completed", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -418,7 +418,7 @@ namespace HyperVBackup.UI
                     try
                     {
                         lblStatus.Text = "Status: Downloading Rclone...";
-                        rclonePath = await _provisioningService.EnsureRcloneAsync(line => _loggerService.LogInfo($"[Setup] {line}"));
+                        rclonePath = await _provisioningService.EnsureRcloneAsync(line => _loggerService.LogInfo($"[Setup] {line}"), CancellationToken.None);
                         txtRclonePath.Text = rclonePath;
                         _config.RclonePath = rclonePath;
                         SaveCurrentConfig(silent: true);

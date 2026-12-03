@@ -44,6 +44,13 @@ This repository hosts a C# Windows Forms (.NET 10) desktop application for autom
 
 ---
 
+## Coding Standards & Naming Conventions
+
+- **Private Variables**: Regardless of whether a private variable is an instance field, `static`, or `[ThreadStatic]`, **always** use the `_camelCase` naming convention (e.g., `_httpClient`, `_configService`). Do not use the `s_` or `t_` prefixes from standard CoreFX guidelines.
+- **Do NOT Bypass SonarQube**: Address SonarQube alerts with structural and architectural fixes. Never use `#pragma warning disable` or write code to trick the static analyzer.
+
+---
+
 ## Security Posture & Least Privilege
 
 - **UAC Elevation on Launch**: The application embeds `app.manifest` specifying `requireAdministrator` because accessing Hyper-V WMI / `Export-VM` requires administrative privileges.

@@ -7,6 +7,8 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Allows dotnet restore/build on non-Windows runners (dependency submission, CI) -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
     
     <!-- Assembly Metadata -->
     <AssemblyName>HyperVBackup</AssemblyName>
@@ -22,5 +24,9 @@
     <SelfContained>false</SelfContained>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="HyperVBackup.Tests" />
+  </ItemGroup>
 
 </Project>
