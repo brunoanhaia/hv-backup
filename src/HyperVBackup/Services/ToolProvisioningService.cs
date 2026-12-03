@@ -39,13 +39,13 @@ namespace HyperVBackup.Services
             _httpClient = httpClient;
             _rcloneSha256 = rcloneSha256 ?? PinnedToolChecksums.RcloneSha256;
             string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-            ToolsRootDirectory = toolsRootDirectory ?? Path.Combine(programData, "Orih Tech", "HyperVBackup", "tools");
+            ToolsRootDirectory = toolsRootDirectory ?? Path.Join(programData, "Orih Tech", "HyperVBackup", "tools");
         }
 
         public async Task<string> EnsureRcloneAsync(Action<string>? logCallback = null, CancellationToken cancellationToken = default)
         {
-            string rcloneDir = Path.Combine(ToolsRootDirectory, "rclone");
-            string rcloneExe = Path.Combine(rcloneDir, "rclone.exe");
+            string rcloneDir = Path.Join(ToolsRootDirectory, "rclone");
+            string rcloneExe = Path.Join(rcloneDir, "rclone.exe");
 
             if (File.Exists(rcloneExe))
             {
@@ -54,7 +54,7 @@ namespace HyperVBackup.Services
             }
 
             Directory.CreateDirectory(rcloneDir);
-            string tempZip = Path.Combine(rcloneDir, "rclone_download.zip");
+            string tempZip = Path.Join(rcloneDir, "rclone_download.zip");
 
             var config = _configService.LoadConfig();
 
@@ -120,8 +120,8 @@ namespace HyperVBackup.Services
 
         public async Task<string> EnsureSevenZipAsync(Action<string>? logCallback = null, CancellationToken cancellationToken = default)
         {
-            string sevenZipDir = Path.Combine(ToolsRootDirectory, "7z");
-            string sevenZipExe = Path.Combine(sevenZipDir, "7z.exe");
+            string sevenZipDir = Path.Join(ToolsRootDirectory, "7z");
+            string sevenZipExe = Path.Join(sevenZipDir, "7z.exe");
 
             if (File.Exists(sevenZipExe))
             {
@@ -130,7 +130,7 @@ namespace HyperVBackup.Services
             }
 
             Directory.CreateDirectory(sevenZipDir);
-            string tempInstaller = Path.Combine(sevenZipDir, "7z_installer.exe");
+            string tempInstaller = Path.Join(sevenZipDir, "7z_installer.exe");
 
             var config = _configService.LoadConfig();
 

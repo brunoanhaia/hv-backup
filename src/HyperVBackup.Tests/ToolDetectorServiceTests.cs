@@ -7,11 +7,11 @@ namespace HyperVBackup.Tests
     {
         private readonly TempDirectory _root = new TempDirectory();
 
-        private string ProgramDataToolsDir => Path.Combine(_root.Path, "ProgramData", "Orih Tech", "HyperVBackup");
+        private string ProgramDataToolsDir => Path.Join(_root.Path, "ProgramData", "Orih Tech", "HyperVBackup");
 
-        private string ProgramFiles => Path.Combine(_root.Path, "ProgramFiles");
+        private string ProgramFiles => Path.Join(_root.Path, "ProgramFiles");
 
-        private string ProgramFilesX86 => Path.Combine(_root.Path, "ProgramFilesX86");
+        private string ProgramFilesX86 => Path.Join(_root.Path, "ProgramFilesX86");
 
         private ToolDetectorService CreateService()
         {
@@ -28,8 +28,8 @@ namespace HyperVBackup.Tests
         [Fact]
         public void DetectSevenZip_ReturnsFirstExistingCandidate()
         {
-            string expected = CreateFile(Path.Combine(ProgramDataToolsDir, "tools", "7z", "7z.exe"));
-            CreateFile(Path.Combine(ProgramDataToolsDir, "bin", "7z", "7z.exe"));
+            string expected = CreateFile(Path.Join(ProgramDataToolsDir, "tools", "7z", "7z.exe"));
+            CreateFile(Path.Join(ProgramDataToolsDir, "bin", "7z", "7z.exe"));
 
             string? actual = CreateService().DetectSevenZip();
 
@@ -39,7 +39,7 @@ namespace HyperVBackup.Tests
         [Fact]
         public void DetectSevenZip_FindsCandidateInProgramFiles()
         {
-            string expected = CreateFile(Path.Combine(ProgramFiles, "7-Zip", "7z.exe"));
+            string expected = CreateFile(Path.Join(ProgramFiles, "7-Zip", "7z.exe"));
 
             string? actual = CreateService().DetectSevenZip();
 
@@ -55,7 +55,7 @@ namespace HyperVBackup.Tests
         [Fact]
         public void DetectRclone_ReturnsFirstExistingCandidate()
         {
-            string expected = CreateFile(Path.Combine(ProgramDataToolsDir, "tools", "rclone", "rclone.exe"));
+            string expected = CreateFile(Path.Join(ProgramDataToolsDir, "tools", "rclone", "rclone.exe"));
 
             string? actual = CreateService().DetectRclone();
 
@@ -65,7 +65,7 @@ namespace HyperVBackup.Tests
         [Fact]
         public void DetectRclone_FallsBackToLooseToolsDirectory()
         {
-            string expected = CreateFile(Path.Combine(ProgramDataToolsDir, "rclone.exe"));
+            string expected = CreateFile(Path.Join(ProgramDataToolsDir, "rclone.exe"));
 
             string? actual = CreateService().DetectRclone();
 

@@ -22,7 +22,7 @@ namespace HyperVBackup.Services
 
         public ToolDetectorService()
             : this(
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Orih Tech", "HyperVBackup"),
+                Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Orih Tech", "HyperVBackup"),
                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86))
         {

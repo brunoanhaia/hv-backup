@@ -50,5 +50,61 @@ namespace HyperVBackup.Tests
 
             Assert.Empty(result);
         }
+
+        [Theory]
+        [InlineData("VM01")]
+        [InlineData("Minha VM (1)")]
+        [InlineData("vm-with_underscore.dots")]
+        public void IsSafeVmName_ReturnsTrue_ForValidNames(string name)
+        {
+            Assert.True(BackupEngine.IsSafeVmName(name));
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("   ")]
+        [InlineData(".")]
+        [InlineData("..")]
+        [InlineData("C:\\Windows")]
+        [InlineData("..\\evil")]
+        [InlineData("vm/sub")]
+        [InlineData("a:b")]
+        [InlineData("vm*name")]
+        public void IsSafeVmName_ReturnsFalse_ForUnsafeNames(string name)
+        {
+            Assert.False(BackupEngine.IsSafeVmName(name));
+        }
+
+        [Fact]
+        public void IsContainedInDirectory_ReturnsTrue_ForNestedPath()
+        {
+            Assert.True(BackupEngine.IsContainedInDirectory(
+                Path.Join("C:\\backup", "temp", "VM01"),
+                Path.Join("C:\\backup", "temp")));
+        }
+
+        [Fact]
+        public void IsContainedInDirectory_ReturnsFalse_ForTraversal()
+        {
+            Assert.False(BackupEngine.IsContainedInDirectory(
+                "C:\\backup\\temp\\..\\evil",
+                "C:\\backup\\temp"));
+        }
+
+        [Fact]
+        public void IsContainedInDirectory_ReturnsFalse_ForSiblingRoot()
+        {
+            Assert.False(BackupEngine.IsContainedInDirectory(
+                "C:\\backup\\other",
+                "C:\\backup\\temp"));
+        }
+
+        [Fact]
+        public void IsContainedInDirectory_IsCaseInsensitive()
+        {
+            Assert.True(BackupEngine.IsContainedInDirectory(
+                "c:\\BACKUP\\temp\\vm",
+                "C:\\backup\\temp"));
+        }
     }
 }

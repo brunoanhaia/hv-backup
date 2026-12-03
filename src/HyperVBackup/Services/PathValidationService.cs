@@ -21,7 +21,7 @@ namespace HyperVBackup.Services
         {
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Orih Tech", "HyperVBackup")
+            Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Orih Tech", "HyperVBackup")
         };
 
         public bool IsBackupDestinationValid(string path)
@@ -120,8 +120,8 @@ namespace HyperVBackup.Services
             string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             if (!string.IsNullOrEmpty(userProfile))
             {
-                string downloads = Path.Combine(userProfile, "Downloads");
-                string desktop = Path.Combine(userProfile, "Desktop");
+                string downloads = Path.Join(userProfile, "Downloads");
+                string desktop = Path.Join(userProfile, "Desktop");
 
                 if (fullPath.StartsWith(downloads, StringComparison.OrdinalIgnoreCase))
                 {

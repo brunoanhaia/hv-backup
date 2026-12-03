@@ -13,7 +13,7 @@ namespace HyperVBackup.Tests
 
         private readonly TempDirectory _root = new TempDirectory();
 
-        private string ToolsRoot => Path.Combine(_root.Path, "tools");
+        private string ToolsRoot => Path.Join(_root.Path, "tools");
 
         public void Dispose()
         {
@@ -51,7 +51,7 @@ namespace HyperVBackup.Tests
         [Fact]
         public async Task EnsureRcloneAsync_ReturnsExistingPath_WithoutNetworkOrConfigAccess()
         {
-            string existing = Path.Combine(ToolsRoot, "rclone", "rclone.exe");
+            string existing = Path.Join(ToolsRoot, "rclone", "rclone.exe");
             CreateExistingTool(existing);
             var stubConfig = new StubConfigService(new BackupConfig());
             using var httpClient = new HttpClient(new StubHttpMessageHandler(_ => throw new InvalidOperationException("no HTTP call expected")));
@@ -85,10 +85,10 @@ namespace HyperVBackup.Tests
 
             string result = await service.EnsureRcloneAsync(logs.Add);
 
-            Assert.Equal(Path.Combine(ToolsRoot, "rclone", "rclone.exe"), result);
+            Assert.Equal(Path.Join(ToolsRoot, "rclone", "rclone.exe"), result);
             Assert.True(File.Exists(result));
             Assert.Equal(rcloneBinary, await File.ReadAllBytesAsync(result));
-            Assert.False(File.Exists(Path.Combine(ToolsRoot, "rclone", "rclone_download.zip")));
+            Assert.False(File.Exists(Path.Join(ToolsRoot, "rclone", "rclone_download.zip")));
             Assert.Contains(logs, line => line.Contains("SHA-256 verified successfully", StringComparison.OrdinalIgnoreCase));
             Assert.Single(handler.Requests);
             Assert.Equal(RcloneZipUrl, handler.Requests[0].RequestUri!.ToString());
@@ -114,7 +114,7 @@ namespace HyperVBackup.Tests
 
             Assert.Contains("SHA-256 verification failed for Rclone", exception.Message);
             Assert.Contains(PinnedToolChecksums.RcloneSha256, exception.Message);
-            Assert.False(File.Exists(Path.Combine(ToolsRoot, "rclone", "rclone_download.zip")));
+            Assert.False(File.Exists(Path.Join(ToolsRoot, "rclone", "rclone_download.zip")));
             Assert.Single(handler.Requests);
         }
 
@@ -142,7 +142,7 @@ namespace HyperVBackup.Tests
         [Fact]
         public async Task EnsureSevenZipAsync_ReturnsExistingPath_WithoutNetworkOrConfigAccess()
         {
-            string existing = Path.Combine(ToolsRoot, "7z", "7z.exe");
+            string existing = Path.Join(ToolsRoot, "7z", "7z.exe");
             CreateExistingTool(existing);
             var stubConfig = new StubConfigService(new BackupConfig());
             using var httpClient = new HttpClient(new StubHttpMessageHandler(_ => throw new InvalidOperationException("no HTTP call expected")));
@@ -171,7 +171,7 @@ namespace HyperVBackup.Tests
 
             Assert.Contains("SHA-256 verification failed for 7-Zip", exception.Message);
             Assert.Contains(PinnedToolChecksums.SevenZipSha256, exception.Message);
-            Assert.False(File.Exists(Path.Combine(ToolsRoot, "7z", "7z_installer.exe")));
+            Assert.False(File.Exists(Path.Join(ToolsRoot, "7z", "7z_installer.exe")));
             Assert.Single(handler.Requests);
             Assert.Equal(SevenZipInstallerUrl, handler.Requests[0].RequestUri!.ToString());
         }
@@ -184,7 +184,7 @@ namespace HyperVBackup.Tests
             var service = new ToolProvisioningService(stubConfig);
 
             Assert.EndsWith(
-                Path.Combine("Orih Tech", "HyperVBackup", "tools"),
+                Path.Join("Orih Tech", "HyperVBackup", "tools"),
                 service.ToolsRootDirectory);
         }
     }

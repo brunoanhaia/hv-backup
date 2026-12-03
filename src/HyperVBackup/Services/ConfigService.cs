@@ -33,10 +33,10 @@ namespace HyperVBackup.Services
         public ConfigService()
         {
             string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-            ConfigFolderPath = Path.Combine(programData, "Orih Tech", "HyperVBackup");
-            ConfigFilePath = Path.Combine(ConfigFolderPath, "config.json");
-            LogsFolderPath = Path.Combine(ConfigFolderPath, "logs");
-            DefaultBackupFolderPath = Path.Combine(ConfigFolderPath, "backups");
+            ConfigFolderPath = Path.Join(programData, "Orih Tech", "HyperVBackup");
+            ConfigFilePath = Path.Join(ConfigFolderPath, "config.json");
+            LogsFolderPath = Path.Join(ConfigFolderPath, "logs");
+            DefaultBackupFolderPath = Path.Join(ConfigFolderPath, "backups");
         }
 
         public BackupConfig LoadConfig()
