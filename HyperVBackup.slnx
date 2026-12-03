@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/HyperVBackup/HyperVBackup.csproj" />
+    <Project Path="src/HyperVBackup.Tests/HyperVBackup.Tests.csproj" />
   </Folder>
 </Solution>
