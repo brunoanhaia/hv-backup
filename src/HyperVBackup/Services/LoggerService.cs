@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text;
+using System.Threading;
 using HyperVBackup.Models;
 
 namespace HyperVBackup.Services
@@ -22,7 +23,7 @@ namespace HyperVBackup.Services
     {
         public event Action<LogEntry>? LogEntryAdded;
         private StreamWriter? _writer;
-        private readonly object _lock = new();
+        private readonly Lock _lock = new();
 
         public string? CurrentLogFilePath { get; private set; }
 

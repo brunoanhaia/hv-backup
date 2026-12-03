@@ -23,6 +23,8 @@ namespace HyperVBackup.Services
 
     public class RcloneUploadService : ICloudUploadService
     {
+        private static readonly string[] LineSeparators = { "\r\n", "\r", "\n" };
+
         public async Task<(bool Success, string Message)> ValidateRcloneAsync(string rclonePath, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(rclonePath))
@@ -93,7 +95,7 @@ namespace HyperVBackup.Services
                 }
 
                 var remotes = listResult.StandardOutput
-                    .Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.RemoveEmptyEntries)
+                    .Split(LineSeparators, StringSplitOptions.RemoveEmptyEntries)
                     .Select(r => r.Trim())
                     .ToList();
 

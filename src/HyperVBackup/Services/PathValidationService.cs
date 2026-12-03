@@ -13,9 +13,10 @@ namespace HyperVBackup.Services
         string? GetUnsafePathReason(string path);
     }
 
-    public class PathValidationService : IPathValidationService
+    public partial class PathValidationService : IPathValidationService
     {
-        private static readonly Regex DriveRegex = new(@"^[A-Za-z]:$", RegexOptions.Compiled);
+        [GeneratedRegex("^[A-Za-z]:$")]
+        private static partial Regex DriveRegex();
 
         private static readonly string[] ApprovedDirectories = new[]
         {
@@ -35,7 +36,7 @@ namespace HyperVBackup.Services
 
             // Drive root check (e.g. F: or F:\)
             string drivePart = trimmed.TrimEnd('\\', '/');
-            if (DriveRegex.IsMatch(drivePart))
+            if (DriveRegex().IsMatch(drivePart))
             {
                 return true;
             }

@@ -88,7 +88,7 @@ namespace HyperVBackup.Services
 
                 // 4. Extract rclone.exe from zip
                 logCallback?.Invoke($"Extracting rclone.exe to '{rcloneDir}'...");
-                using (var archive = ZipFile.OpenRead(tempZip))
+                using (var archive = await ZipFile.OpenReadAsync(tempZip, cancellationToken))
                 {
                     var rcloneEntry = archive.Entries.FirstOrDefault(e => e.Name.Equals("rclone.exe", StringComparison.OrdinalIgnoreCase));
                     if (rcloneEntry == null)
@@ -96,7 +96,7 @@ namespace HyperVBackup.Services
                         throw new FileNotFoundException("rclone.exe was not found inside the downloaded archive.");
                     }
 
-                    rcloneEntry.ExtractToFile(rcloneExe, overwrite: true);
+                    await rcloneEntry.ExtractToFileAsync(rcloneExe, overwrite: true, cancellationToken);
                 }
 
                 logCallback?.Invoke($"Rclone setup successfully completed: '{rcloneExe}'");
