@@ -9,7 +9,6 @@ namespace HyperVBackup.Tests
     public class ToolProvisioningServiceTests : IDisposable
     {
         private const string RcloneZipUrl = "https://stub.local/rclone-v1.75.0-windows-amd64.zip";
-        private const string RcloneSumsUrl = "https://stub.local/SHA256SUMS";
         private const string SevenZipInstallerUrl = "https://stub.local/7z2602-x64.exe";
 
         private readonly TempDirectory _root = new TempDirectory();
@@ -75,8 +74,7 @@ namespace HyperVBackup.Tests
                     : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(zipBytes) });
             var stubConfig = new StubConfigService(new BackupConfig
             {
-                RcloneZipUrl = RcloneZipUrl,
-                RcloneSha256SumsUrl = RcloneSumsUrl
+                RcloneZipUrl = RcloneZipUrl
             });
             using var httpClient = new HttpClient(handler);
             var service = new ToolProvisioningService(stubConfig, httpClient, ToolsRoot);
@@ -90,6 +88,8 @@ namespace HyperVBackup.Tests
             Assert.False(File.Exists(Path.Combine(ToolsRoot, "rclone", "rclone_download.zip")));
             Assert.Contains(logs, line => line.Contains("SHA-256 verified successfully via official SHA256SUMS manifest", StringComparison.OrdinalIgnoreCase));
             Assert.Equal(2, handler.Requests.Count);
+            Assert.Equal(RcloneZipUrl, handler.Requests[0].RequestUri!.ToString());
+            Assert.Equal(PinnedToolChecksums.RcloneSha256SumsUrl, handler.Requests[1].RequestUri!.ToString());
         }
 
         [Fact]
@@ -102,8 +102,7 @@ namespace HyperVBackup.Tests
             });
             var stubConfig = new StubConfigService(new BackupConfig
             {
-                RcloneZipUrl = RcloneZipUrl,
-                RcloneSha256SumsUrl = RcloneSumsUrl
+                RcloneZipUrl = RcloneZipUrl
             });
             using var httpClient = new HttpClient(handler);
             var service = new ToolProvisioningService(stubConfig, httpClient, ToolsRoot);
@@ -126,8 +125,7 @@ namespace HyperVBackup.Tests
                     : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(zipBytes) });
             var stubConfig = new StubConfigService(new BackupConfig
             {
-                RcloneZipUrl = RcloneZipUrl,
-                RcloneSha256SumsUrl = RcloneSumsUrl
+                RcloneZipUrl = RcloneZipUrl
             });
             using var httpClient = new HttpClient(handler);
             var service = new ToolProvisioningService(stubConfig, httpClient, ToolsRoot);
@@ -151,8 +149,7 @@ namespace HyperVBackup.Tests
                     : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(zipBytes) });
             var stubConfig = new StubConfigService(new BackupConfig
             {
-                RcloneZipUrl = RcloneZipUrl,
-                RcloneSha256SumsUrl = RcloneSumsUrl
+                RcloneZipUrl = RcloneZipUrl
             });
             using var httpClient = new HttpClient(handler);
             var service = new ToolProvisioningService(stubConfig, httpClient, ToolsRoot);

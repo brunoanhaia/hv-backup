@@ -28,5 +28,12 @@ namespace HyperVBackup.Tests
             Assert.Equal(64, checksum.Length);
             Assert.Matches("^[0-9a-f]{64}$", checksum);
         }
+
+        [Fact]
+        public void RcloneSha256SumsUrl_IsPinnedToTheOfficialRcloneDownloadsHost()
+        {
+            Assert.StartsWith("https://downloads.rclone.org/", PinnedToolChecksums.RcloneSha256SumsUrl);
+            Assert.EndsWith("/SHA256SUMS", PinnedToolChecksums.RcloneSha256SumsUrl);
+        }
     }
 }

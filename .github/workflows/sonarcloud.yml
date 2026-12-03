@@ -44,5 +44,9 @@ jobs:
         run: |
           ${{ runner.temp }}\scanner\dotnet-sonarscanner begin /k:"brunoanhaia_hv-backup" /o:"brunoanhaia" /d:sonar.token="$env:SONAR_TOKEN" /d:sonar.cs.opencover.reportsPaths="**/coverage.opencover.xml" /d:sonar.coverage.exclusions="src/HyperVBackup/UI/**"
           dotnet build HyperVBackup.slnx --configuration Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet test HyperVBackup.slnx --configuration Release --no-build --collect:"XPlat Code Coverage;Format=opencover"
+          $testExitCode = $LASTEXITCODE
           ${{ runner.temp }}\scanner\dotnet-sonarscanner end /d:sonar.token="$env:SONAR_TOKEN"
+          if ($testExitCode -ne 0) { exit $testExitCode }
+          exit $LASTEXITCODE

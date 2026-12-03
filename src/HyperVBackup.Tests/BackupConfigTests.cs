@@ -48,7 +48,6 @@ namespace HyperVBackup.Tests
             var config = new BackupConfig();
 
             Assert.False(string.IsNullOrWhiteSpace(config.RcloneZipUrl));
-            Assert.False(string.IsNullOrWhiteSpace(config.RcloneSha256SumsUrl));
             Assert.False(string.IsNullOrWhiteSpace(config.SevenZipInstallerUrl));
         }
 

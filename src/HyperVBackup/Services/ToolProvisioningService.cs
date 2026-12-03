@@ -82,7 +82,7 @@ namespace HyperVBackup.Services
                 {
                     try
                     {
-                        string sumsContent = await _httpClient.GetStringAsync(config.RcloneSha256SumsUrl, cancellationToken);
+                        string sumsContent = await _httpClient.GetStringAsync(PinnedToolChecksums.RcloneSha256SumsUrl, cancellationToken);
                         if (sumsContent.Contains(computedHash, StringComparison.OrdinalIgnoreCase))
                         {
                             verified = true;
