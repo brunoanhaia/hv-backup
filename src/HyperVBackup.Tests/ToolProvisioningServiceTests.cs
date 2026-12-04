@@ -89,6 +89,7 @@ namespace HyperVBackup.Tests
             Assert.True(File.Exists(result));
             Assert.Equal(rcloneBinary, await File.ReadAllBytesAsync(result));
             Assert.False(File.Exists(Path.Join(ToolsRoot, "rclone", "rclone_download.zip")));
+            Assert.False(File.Exists(Path.Join(ToolsRoot, "rclone", "rclone.exe.staging")));
             Assert.Contains(logs, line => line.Contains("SHA-256 verified successfully", StringComparison.OrdinalIgnoreCase));
             Assert.Single(handler.Requests);
             Assert.Equal(RcloneZipUrl, handler.Requests[0].RequestUri!.ToString());
@@ -119,6 +120,31 @@ namespace HyperVBackup.Tests
         }
 
         [Fact]
+        public async Task EnsureRcloneAsync_Throws_AndRemovesStagingFile_WhenPublishingFails()
+        {
+            byte[] rcloneBinary = { 0x10, 0x11 };
+            byte[] zipBytes = CreateZipBytes(("rclone-v1.75.0-windows-amd64/rclone.exe", rcloneBinary));
+            var handler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(zipBytes)
+            });
+            var stubConfig = new StubConfigService(new BackupConfig
+            {
+                RcloneZipUrl = RcloneZipUrl
+            });
+            using var httpClient = new HttpClient(handler);
+            var service = new ToolProvisioningService(stubConfig, httpClient, ToolsRoot, Sha256Hex(zipBytes));
+
+            // Occupy the publish path with a directory so the staged file cannot be moved.
+            Directory.CreateDirectory(Path.Join(ToolsRoot, "rclone", "rclone.exe"));
+
+            await Assert.ThrowsAnyAsync<UnauthorizedAccessException>(() => service.EnsureRcloneAsync());
+
+            Assert.False(File.Exists(Path.Join(ToolsRoot, "rclone", "rclone.exe.staging")));
+            Assert.True(Directory.Exists(Path.Join(ToolsRoot, "rclone", "rclone.exe")));
+        }
+
+        [Fact]
         public async Task EnsureRcloneAsync_Throws_WhenArchiveDoesNotContainRcloneExe()
         {
             byte[] zipBytes = CreateZipBytes(("rclone-v1.75.0-windows-amd64/README.txt", new byte[] { 0x06 }));
@@ -137,6 +163,8 @@ namespace HyperVBackup.Tests
                 () => service.EnsureRcloneAsync());
 
             Assert.Contains("rclone.exe was not found inside the downloaded archive", exception.Message);
+            Assert.False(File.Exists(Path.Join(ToolsRoot, "rclone", "rclone.exe")));
+            Assert.False(File.Exists(Path.Join(ToolsRoot, "rclone", "rclone.exe.staging")));
         }
 
         [Fact]
@@ -186,6 +214,37 @@ namespace HyperVBackup.Tests
             Assert.EndsWith(
                 Path.Join("Orih Tech", "HyperVBackup", "tools"),
                 service.ToolsRootDirectory);
+        }
+
+        [Fact]
+        public void TryDeleteFile_DeletesExistingFile()
+        {
+            string path = Path.Join(_root.Path, "temp-file.txt");
+            File.WriteAllText(path, "data");
+
+            ToolProvisioningService.TryDeleteFile(path);
+
+            Assert.False(File.Exists(path));
+        }
+
+        [Fact]
+        public void TryDeleteFile_DoesNotThrow_WhenFileIsMissing()
+        {
+            ToolProvisioningService.TryDeleteFile(Path.Join(_root.Path, "missing.txt"));
+        }
+
+        [Fact]
+        public void TryDeleteFile_DoesNotThrow_WhenFileIsLocked()
+        {
+            string path = Path.Join(_root.Path, "locked.txt");
+            File.WriteAllText(path, "data");
+
+            using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                ToolProvisioningService.TryDeleteFile(path);
+            }
+
+            Assert.True(File.Exists(path));
         }
     }
 }

@@ -159,6 +159,10 @@ namespace HyperVBackup.Services
                         continue;
                     }
 
+                    _logger.LogInfo($"\n[{DateTime.Now:HH:mm:ss}] Processing VM: {vm}");
+
+                    ReportProgress(vm, $"Processing VM {i + 1} of {targetVms.Count}: {vm}", completedCount, targetVms.Count);
+
                     // 1. Live Export
                     _logger.LogInfo("-> Exporting VM (Online)...");
                     bool exportSuccess = false;

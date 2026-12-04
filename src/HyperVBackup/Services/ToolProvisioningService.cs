@@ -86,17 +86,30 @@ namespace HyperVBackup.Services
                 }
                 logCallback?.Invoke("SHA-256 verified successfully against official published checksum.");
 
-                // 4. Extract rclone.exe from zip
+                // 4. Extract rclone.exe to a staging file and publish it only after a
+                // successful extraction, so a cancelled or partial extraction never
+                // leaves a truncated rclone.exe that the early-exit check would trust.
                 logCallback?.Invoke($"Extracting rclone.exe to '{rcloneDir}'...");
-                using (var archive = await ZipFile.OpenReadAsync(tempZip, cancellationToken))
+                string stagedRcloneExe = Path.Join(rcloneDir, "rclone.exe.staging");
+                try
                 {
-                    var rcloneEntry = archive.Entries.FirstOrDefault(e => e.Name.Equals("rclone.exe", StringComparison.OrdinalIgnoreCase));
-                    if (rcloneEntry == null)
+                    using (var archive = await ZipFile.OpenReadAsync(tempZip, cancellationToken))
                     {
-                        throw new FileNotFoundException("rclone.exe was not found inside the downloaded archive.");
+                        var rcloneEntry = archive.Entries.FirstOrDefault(e => e.Name.Equals("rclone.exe", StringComparison.OrdinalIgnoreCase));
+                        if (rcloneEntry == null)
+                        {
+                            throw new FileNotFoundException("rclone.exe was not found inside the downloaded archive.");
+                        }
+
+                        await rcloneEntry.ExtractToFileAsync(stagedRcloneExe, overwrite: true, cancellationToken);
                     }
 
-                    await rcloneEntry.ExtractToFileAsync(rcloneExe, overwrite: true, cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    File.Move(stagedRcloneExe, rcloneExe, overwrite: true);
+                }
+                finally
+                {
+                    TryDeleteFile(stagedRcloneExe);
                 }
 
                 logCallback?.Invoke($"Rclone setup successfully completed: '{rcloneExe}'");
@@ -104,17 +117,7 @@ namespace HyperVBackup.Services
             }
             finally
             {
-                try
-                {
-                    if (File.Exists(tempZip))
-                    {
-                        File.Delete(tempZip);
-                    }
-                }
-                catch
-                {
-                    // Ignore temp file cleanup error
-                }
+                TryDeleteFile(tempZip);
             }
         }
 
@@ -177,17 +180,22 @@ namespace HyperVBackup.Services
             }
             finally
             {
-                try
+                TryDeleteFile(tempInstaller);
+            }
+        }
+
+        internal static void TryDeleteFile(string path)
+        {
+            try
+            {
+                if (File.Exists(path))
                 {
-                    if (File.Exists(tempInstaller))
-                    {
-                        File.Delete(tempInstaller);
-                    }
+                    File.Delete(path);
                 }
-                catch
-                {
-                    // Ignore temp file cleanup error
-                }
+            }
+            catch
+            {
+                // Best-effort cleanup: never mask the original failure.
             }
         }
 
