@@ -23,6 +23,8 @@ namespace HyperVBackup.Services
 
     public class RcloneUploadService : ICloudUploadService
     {
+        private static readonly string[] LineSeparators = { "\r\n", "\r", "\n" };
+
         public async Task<(bool Success, string Message)> ValidateRcloneAsync(string rclonePath, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(rclonePath))
@@ -92,10 +94,7 @@ namespace HyperVBackup.Services
                     return (false, $"Failed to query Rclone remotes: {listResult.StandardError}");
                 }
 
-                var remotes = listResult.StandardOutput
-                    .Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.RemoveEmptyEntries)
-                    .Select(r => r.Trim())
-                    .ToList();
+                var remotes = ParseRemotes(listResult.StandardOutput);
 
                 if (!remotes.Any(r => r.Equals(remoteName, StringComparison.OrdinalIgnoreCase)))
                 {
@@ -192,6 +191,14 @@ namespace HyperVBackup.Services
             }
 
             return allSucceeded;
+        }
+
+        internal static List<string> ParseRemotes(string output)
+        {
+            return output
+                .Split(LineSeparators, StringSplitOptions.RemoveEmptyEntries)
+                .Select(r => r.Trim())
+                .ToList();
         }
     }
 }

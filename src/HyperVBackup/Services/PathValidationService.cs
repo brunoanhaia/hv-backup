@@ -13,15 +13,16 @@ namespace HyperVBackup.Services
         string? GetUnsafePathReason(string path);
     }
 
-    public class PathValidationService : IPathValidationService
+    public partial class PathValidationService : IPathValidationService
     {
-        private static readonly Regex DriveRegex = new(@"^[A-Za-z]:$", RegexOptions.Compiled);
+        [GeneratedRegex("^[A-Za-z]:$")]
+        private static partial Regex DriveRegex();
 
         private static readonly string[] ApprovedDirectories = new[]
         {
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Orih Tech", "HyperVBackup")
+            Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Orih Tech", "HyperVBackup")
         };
 
         public bool IsBackupDestinationValid(string path)
@@ -35,7 +36,7 @@ namespace HyperVBackup.Services
 
             // Drive root check (e.g. F: or F:\)
             string drivePart = trimmed.TrimEnd('\\', '/');
-            if (DriveRegex.IsMatch(drivePart))
+            if (DriveRegex().IsMatch(drivePart))
             {
                 return true;
             }
@@ -120,8 +121,8 @@ namespace HyperVBackup.Services
             string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             if (!string.IsNullOrEmpty(userProfile))
             {
-                string downloads = Path.Combine(userProfile, "Downloads");
-                string desktop = Path.Combine(userProfile, "Desktop");
+                string downloads = Path.Join(userProfile, "Downloads");
+                string desktop = Path.Join(userProfile, "Desktop");
 
                 if (fullPath.StartsWith(downloads, StringComparison.OrdinalIgnoreCase))
                 {

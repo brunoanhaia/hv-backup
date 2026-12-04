@@ -6,7 +6,7 @@ namespace HyperVBackup.Tests
     {
         public TempDirectory()
         {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hypervbackup-tests-{Guid.NewGuid():N}");
+            Path = System.IO.Path.Join(System.IO.Path.GetTempPath(), $"hypervbackup-tests-{Guid.NewGuid():N}");
             Directory.CreateDirectory(Path);
         }
 

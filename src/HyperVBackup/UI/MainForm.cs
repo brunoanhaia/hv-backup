@@ -563,7 +563,7 @@ namespace HyperVBackup.UI
             string targetFolder = backupDest;
             if (backupDest.Length == 2 && backupDest[1] == ':')
             {
-                targetFolder = Path.Combine(backupDest + Path.DirectorySeparatorChar, "backup");
+                targetFolder = Path.Join(backupDest + Path.DirectorySeparatorChar, "backup");
             }
 
             if (!Directory.Exists(targetFolder))

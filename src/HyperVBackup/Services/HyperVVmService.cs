@@ -14,6 +14,8 @@ namespace HyperVBackup.Services
 
     public class HyperVVmService : IVmService
     {
+        private static readonly string[] LineSeparators = { "\r\n", "\r", "\n" };
+
         public async Task<List<string>> GetAllVirtualMachinesAsync(CancellationToken cancellationToken = default)
         {
             // Run powershell to fetch VM names
@@ -29,13 +31,16 @@ namespace HyperVBackup.Services
                 throw new InvalidOperationException($"Error retrieving Hyper-V virtual machines: {result.StandardError}");
             }
 
-            var lines = result.StandardOutput
-                .Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.RemoveEmptyEntries)
+            return ParseVmNames(result.StandardOutput);
+        }
+
+        internal static List<string> ParseVmNames(string output)
+        {
+            return output
+                .Split(LineSeparators, StringSplitOptions.RemoveEmptyEntries)
                 .Select(s => s.Trim())
                 .Where(s => !string.IsNullOrWhiteSpace(s))
                 .ToList();
-
-            return lines;
         }
 
         public async Task<bool> ExportVmAsync(

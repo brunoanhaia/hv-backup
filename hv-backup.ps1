@@ -29,7 +29,7 @@ Write-Output "Starting backup process at: $(Get-Date)"
 Write-Output "========================================================="
 
 # Ensure the local temporary folder exists
-if (!(Test-Path $CurrentBackupTempRoot)) {
+if (-not (Test-Path $CurrentBackupTempRoot)) {
     New-Item -ItemType Directory -Force -Path $CurrentBackupTempRoot | Out-Null
 }
 

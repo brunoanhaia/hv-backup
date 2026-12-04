@@ -39,13 +39,13 @@ namespace HyperVBackup.Services
             _httpClient = httpClient;
             _rcloneSha256 = rcloneSha256 ?? PinnedToolChecksums.RcloneSha256;
             string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-            ToolsRootDirectory = toolsRootDirectory ?? Path.Combine(programData, "Orih Tech", "HyperVBackup", "tools");
+            ToolsRootDirectory = toolsRootDirectory ?? Path.Join(programData, "Orih Tech", "HyperVBackup", "tools");
         }
 
         public async Task<string> EnsureRcloneAsync(Action<string>? logCallback = null, CancellationToken cancellationToken = default)
         {
-            string rcloneDir = Path.Combine(ToolsRootDirectory, "rclone");
-            string rcloneExe = Path.Combine(rcloneDir, "rclone.exe");
+            string rcloneDir = Path.Join(ToolsRootDirectory, "rclone");
+            string rcloneExe = Path.Join(rcloneDir, "rclone.exe");
 
             if (File.Exists(rcloneExe))
             {
@@ -54,7 +54,7 @@ namespace HyperVBackup.Services
             }
 
             Directory.CreateDirectory(rcloneDir);
-            string tempZip = Path.Combine(rcloneDir, "rclone_download.zip");
+            string tempZip = Path.Join(rcloneDir, "rclone_download.zip");
 
             var config = _configService.LoadConfig();
 
@@ -86,17 +86,30 @@ namespace HyperVBackup.Services
                 }
                 logCallback?.Invoke("SHA-256 verified successfully against official published checksum.");
 
-                // 4. Extract rclone.exe from zip
+                // 4. Extract rclone.exe to a staging file and publish it only after a
+                // successful extraction, so a cancelled or partial extraction never
+                // leaves a truncated rclone.exe that the early-exit check would trust.
                 logCallback?.Invoke($"Extracting rclone.exe to '{rcloneDir}'...");
-                using (var archive = ZipFile.OpenRead(tempZip))
+                string stagedRcloneExe = Path.Join(rcloneDir, "rclone.exe.staging");
+                try
                 {
-                    var rcloneEntry = archive.Entries.FirstOrDefault(e => e.Name.Equals("rclone.exe", StringComparison.OrdinalIgnoreCase));
-                    if (rcloneEntry == null)
+                    using (var archive = await ZipFile.OpenReadAsync(tempZip, cancellationToken))
                     {
-                        throw new FileNotFoundException("rclone.exe was not found inside the downloaded archive.");
+                        var rcloneEntry = archive.Entries.FirstOrDefault(e => e.Name.Equals("rclone.exe", StringComparison.OrdinalIgnoreCase));
+                        if (rcloneEntry == null)
+                        {
+                            throw new FileNotFoundException("rclone.exe was not found inside the downloaded archive.");
+                        }
+
+                        await rcloneEntry.ExtractToFileAsync(stagedRcloneExe, overwrite: true, cancellationToken);
                     }
 
-                    rcloneEntry.ExtractToFile(rcloneExe, overwrite: true);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    File.Move(stagedRcloneExe, rcloneExe, overwrite: true);
+                }
+                finally
+                {
+                    TryDeleteFile(stagedRcloneExe);
                 }
 
                 logCallback?.Invoke($"Rclone setup successfully completed: '{rcloneExe}'");
@@ -104,24 +117,14 @@ namespace HyperVBackup.Services
             }
             finally
             {
-                try
-                {
-                    if (File.Exists(tempZip))
-                    {
-                        File.Delete(tempZip);
-                    }
-                }
-                catch
-                {
-                    // Ignore temp file cleanup error
-                }
+                TryDeleteFile(tempZip);
             }
         }
 
         public async Task<string> EnsureSevenZipAsync(Action<string>? logCallback = null, CancellationToken cancellationToken = default)
         {
-            string sevenZipDir = Path.Combine(ToolsRootDirectory, "7z");
-            string sevenZipExe = Path.Combine(sevenZipDir, "7z.exe");
+            string sevenZipDir = Path.Join(ToolsRootDirectory, "7z");
+            string sevenZipExe = Path.Join(sevenZipDir, "7z.exe");
 
             if (File.Exists(sevenZipExe))
             {
@@ -130,7 +133,7 @@ namespace HyperVBackup.Services
             }
 
             Directory.CreateDirectory(sevenZipDir);
-            string tempInstaller = Path.Combine(sevenZipDir, "7z_installer.exe");
+            string tempInstaller = Path.Join(sevenZipDir, "7z_installer.exe");
 
             var config = _configService.LoadConfig();
 
@@ -177,17 +180,22 @@ namespace HyperVBackup.Services
             }
             finally
             {
-                try
+                TryDeleteFile(tempInstaller);
+            }
+        }
+
+        internal static void TryDeleteFile(string path)
+        {
+            try
+            {
+                if (File.Exists(path))
                 {
-                    if (File.Exists(tempInstaller))
-                    {
-                        File.Delete(tempInstaller);
-                    }
+                    File.Delete(path);
                 }
-                catch
-                {
-                    // Ignore temp file cleanup error
-                }
+            }
+            catch
+            {
+                // Best-effort cleanup: never mask the original failure.
             }
         }
 
