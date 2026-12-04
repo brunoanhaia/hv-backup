@@ -230,7 +230,11 @@ namespace HyperVBackup.Tests
         [Fact]
         public void TryDeleteFile_DoesNotThrow_WhenFileIsMissing()
         {
-            ToolProvisioningService.TryDeleteFile(Path.Join(_root.Path, "missing.txt"));
+            string path = Path.Join(_root.Path, "missing.txt");
+
+            ToolProvisioningService.TryDeleteFile(path);
+
+            Assert.False(File.Exists(path));
         }
 
         [Fact]
