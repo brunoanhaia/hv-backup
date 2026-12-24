@@ -1,12 +1,22 @@
-name: Dependabot Configuration
+# Dependabot keeps the NuGet packages and the GitHub Actions used by the
+# workflows up to date. Weekly checks; "chore(deps)" commits stay out of the
+# release-please changelog (release-please-config.json).
 version: 2
 updates:
-  - package-ecosystem: "nuget"
-    directory: "/"
+  - package-ecosystem: nuget
+    directories:
+      - /src/HyperVBackup
+      - /src/HyperVBackup.Tests
     schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 10
-  - package-ecosystem: "github-actions"
-    directory: "/"
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+
+  - package-ecosystem: github-actions
+    directory: /
     schedule:
-      interval: "weekly"
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
